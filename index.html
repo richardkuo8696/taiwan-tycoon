@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>環島大亨</title>
+  <meta name="description" content="繞台灣一圈買地蓋樓的 3D 大富翁。開房間傳網址給朋友，邊玩邊語音聊天，也能同機輪流或和電腦對戰。">
+  <meta name="theme-color" content="#0f5560">
+  <meta property="og:title" content="環島大亨">
+  <meta property="og:description" content="繞台灣一圈買地蓋樓，邊玩邊語音聊天。">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="loading">
+  <div id="stage"><canvas id="board" aria-label="棋盤"></canvas></div>
+  <main id="home" class="screen"></main>
+  <main id="lobby" class="screen"></main>
+  <div id="hud">
+    <section id="players" aria-label="玩家"></section>
+    <section id="action" aria-live="polite" aria-label="目前的選擇"></section>
+  </div>
+  <aside id="side" aria-label="紀錄和聊天">
+    <div id="log" role="log"></div>
+    <div id="quick"></div>
+    <form id="chat" autocomplete="off">
+      <input id="chat-input" maxlength="200" placeholder="說點什麼…" aria-label="聊天訊息">
+      <button class="btn small" type="submit">送出</button>
+    </form>
+  </aside>
+  <nav id="bar" aria-label="工具"></nav>
+  <div id="card" aria-live="assertive"></div>
+  <div id="toasts" role="status"></div>
+  <div id="lost" hidden></div>
+  <dialog id="dialog"></dialog>
+  <noscript>這個遊戲需要開啟 JavaScript。</noscript>
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

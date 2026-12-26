@@ -1,0 +1,13 @@
+{
+  "name": "taiwan-tycoon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "環島大亨：可連線、可語音聊天的 3D 台灣環島大富翁",
+  "license": "MIT",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
