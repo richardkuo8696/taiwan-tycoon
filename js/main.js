@@ -65,13 +65,26 @@ function dialog(content, { wide = false, onclose } = {}) {
 const closeDialog = () => { if ($('dialog').open) $('dialog').close(); };
 $('dialog').addEventListener('click', (e) => { if (e.target === $('dialog')) closeDialog(); });
 
+// 三種排法，條件和 style.css 的同名段落一致：寬螢幕、平板直向、手機
+const TABLET = matchMedia('(min-width: 700px) and (orientation: portrait)');
+const PHONE = matchMedia('(max-width: 699px), (max-height: 499px), (max-width: 899px) and (orientation: landscape)');
+
+/** 告訴棋盤哪些地方被面板蓋住，棋盤會擺在剩下的空間正中間 */
 function layout() {
   if (!scene) return;
-  const playingNow = document.body.dataset.screen === 'game';
-  const w = innerWidth;
-  if (!playingNow) scene.setInsets(w > 900 ? { left: w * 0.42, right: 0, top: 0, bottom: 0 } : { left: 0, right: 0, top: 0, bottom: innerHeight * 0.5 });
-  else if (w > 1020) scene.setInsets({ left: 236, right: 310, top: 10, bottom: 130 });
-  else if (w > innerHeight) scene.setInsets({ left: 170, right: 300, top: 0, bottom: 0 });
+  const [w, h] = [innerWidth, innerHeight];
+  const at = document.body.dataset.screen;
+  if (at !== 'game') {
+    const box = $(at)?.firstElementChild?.getBoundingClientRect();
+    const tall = TABLET.matches || PHONE.matches;
+    if (!box || PHONE.matches) scene.setInsets({ left: 0, right: 0, top: 0, bottom: h * 0.5 });
+    else if (tall) scene.setInsets({ left: 0, right: 0, top: 30, bottom: Math.min(h * 0.72, h - box.top - $(at).scrollTop) });
+    else scene.setInsets({ left: Math.min(w * 0.62, box.right), right: 0, top: 20, bottom: 0 });
+  } else if (TABLET.matches) scene.setInsets({ left: 0, right: 0, top: shown?.players.length > 4 ? 200 : 150, bottom: 285 });
+  else if (!PHONE.matches) {
+    const side = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+    scene.setInsets({ left: side('--left'), right: side('--right'), top: 10, bottom: 130 });
+  } else if (w > h) scene.setInsets({ left: 170, right: 300, top: 0, bottom: 0 });
   else scene.setInsets({ left: 0, right: 0, top: 120, bottom: 215 });
 }
 addEventListener('resize', layout);
@@ -83,6 +96,7 @@ function savedName() { try { return localStorage.getItem('tycoon.name') ?? ''; }
 function renderHome() {
   screen('home');
   scene?.sync(null, homeMap);
+  requestAnimationFrame(layout);
   const invited = cleanCode(location.hash.slice(1));
   const last = lastSession();
   const name = h('input', { type: 'text', id: 'name', maxlength: 10, value: savedName(), placeholder: '例如：阿明', 'data-key': 'name' });
@@ -99,8 +113,8 @@ function renderHome() {
   };
   fill($('home'),
     h('div', { class: 'hero' },
-      h('h1', {}, '環島大亨'),
-      h('p', { class: 'lead' }, '買地、蓋樓、收過路費，從台灣一路玩到外太空。開個房間把網址傳給朋友，就能邊玩邊講話。'),
+      h('div', { class: 'title' }, h('h1', {}, '環島大亨'),
+        h('p', { class: 'lead' }, '買地、蓋樓、收過路費，從台灣一路玩到外太空。開個房間把網址傳給朋友，就能邊玩邊講話。')),
       h('form', { class: 'ticket stack', onsubmit: (e) => { e.preventDefault(); if (invited) join(); else go('host'); } },
         h('label', { for: 'name' }, '你的名字'), name,
         invited
@@ -273,22 +287,21 @@ function renderLobby() {
       session.online && h('div', { class: 'ticket invite' },
         h('div', {}, h('small', {}, '房號'), h('strong', { class: 'roomcode' }, v.code)),
         button([icon('link'), '邀請朋友'], invite, 'red')),
-      h('ul', { class: 'seats' }, v.seats.map(seatRow)),
-      h('div', { class: 'row wrap' },
-        host && button([icon('plus'), '電腦'], () => session.send({ t: 'addbot' }), 'small', { disabled: full }),
-        button([icon('plus'), '同機玩家'], () => session.send({ t: 'addlocal', name: `玩家${v.seats.length + 1}` }), 'small', { disabled: full }),
-        !v.seats.some((s) => s.owner === session.cid) && button('我要入座', () => session.send({ t: 'sit' }), 'small red', { disabled: full })),
-      watchers.length > 0 && h('p', { class: 'hint' }, `觀戰：${watchers.map((m) => m.name).join('、')}`),
-      h('h3', {}, '地圖'),
-      h('div', { class: 'maps' }, Object.values(MAPS).map((m) => h('button', {
+      h('section', { class: 'stack crew' },
+        h('ul', { class: 'seats' }, v.seats.map(seatRow)),
+        h('div', { class: 'row wrap' },
+          host && button([icon('plus'), '電腦'], () => session.send({ t: 'addbot' }), 'small', { disabled: full }),
+          button([icon('plus'), '同機玩家'], () => session.send({ t: 'addlocal', name: `玩家${v.seats.length + 1}` }), 'small', { disabled: full }),
+          !v.seats.some((s) => s.owner === session.cid) && button('我要入座', () => session.send({ t: 'sit' }), 'small red', { disabled: full })),
+        watchers.length > 0 && h('p', { class: 'hint' }, `觀戰：${watchers.map((m) => m.name).join('、')}`)),
+      h('section', { class: 'stack where' }, h('h3', {}, '地圖'), h('div', { class: 'maps' }, Object.values(MAPS).map((m) => h('button', {
         type: 'button', class: `map ${set.map === m.id || (!set.map && m.id === DEFAULT_MAP) ? 'on' : ''}`, disabled: !host, 'aria-pressed': String(set.map === m.id), title: m.desc,
         onclick: () => change({ map: m.id }),
-      }, h('img', { src: `img/maps/${m.id}.jpg`, alt: '', width: 480, height: 270 }), h('strong', {}, m.name), h('span', {}, m.desc)))),
-      h('h3', {}, '玩法'),
-      h('div', { class: 'modes' }, Object.entries(MODES).map(([key, m]) => h('button', {
+      }, h('img', { src: `img/maps/${m.id}.jpg`, alt: '', width: 480, height: 270 }), h('strong', {}, m.name), h('span', {}, m.desc))))),
+      h('section', { class: 'stack how' }, h('h3', {}, '玩法'), h('div', { class: 'modes' }, Object.entries(MODES).map(([key, m]) => h('button', {
         type: 'button', class: `mode ${v.mode === key ? 'on' : ''}`, disabled: !host, 'aria-pressed': String(v.mode === key),
         onclick: () => session.send({ t: 'mode', mode: key }),
-      }, h('strong', {}, m.name), h('span', {}, m.desc)))),
+      }, h('strong', {}, m.name), h('span', {}, m.desc))))),
       h('details', { class: 'rules', open: $('lobby').querySelector('details')?.open }, h('summary', {}, '細部規則'),
         h('div', { class: 'grid2' },
           select('怎樣算贏', winKey, wins.some(([k]) => k === winKey) ? wins : [...wins, [winKey, '自訂']], (val) => { const [type, n] = val.split(':'); change({ win: { type, value: Number(n) } }); }),
@@ -297,7 +310,8 @@ function renderLobby() {
         h('div', { class: 'checks' }, toggle('道具卡', 'items'), toggle('踩到自己的地就能加蓋', 'freeBuild'), toggle('不買就拍賣', 'auction'), toggle('分兩隊', 'teams'))),
       host
         ? h('div', { class: 'startrow' }, button('出發！', () => session.send({ t: 'start' }), 'red big', { disabled: v.seats.length < 2 }), v.seats.length < 2 && h('p', { class: 'hint' }, '至少要兩位玩家，加一位電腦也可以。'))
-        : h('p', { class: 'hint center' }, '等房主按下出發…')));
+        : h('p', { class: 'hint center startrow' }, '等房主按下出發…')));
+  layout();
 }
 
 /* ---------- 遊戲畫面 ---------- */
@@ -309,7 +323,8 @@ function enterGame() {
   const first = shown ?? queue[0]?.state;
   scene.sync(first);
   shown = first;
-  scene.setFollow(innerWidth < 700 && innerWidth < innerHeight);
+  layout();
+  scene.setFollow(PHONE.matches && innerWidth < innerHeight);
   scene.setActive(actor(shown), shown);
   if (queue[0]?.events.some((e) => e.t === 'start')) scene.intro();
   renderBar();

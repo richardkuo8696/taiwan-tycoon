@@ -250,8 +250,9 @@ export class BoardScene {
   /* ---------- 鏡頭 ---------- */
 
   setInsets(insets) {
+    if (Object.keys(insets).every((k) => Math.abs(insets[k] - this.insets[k]) < 1)) return;
     this.insets = { ...this.insets, ...insets };
-    this.resize();
+    this.reproject();
   }
 
   resize() {
@@ -263,8 +264,14 @@ export class BoardScene {
       this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(w, h);
     }
-    const { left, right, top, bottom } = this.insets;
     this.camera.aspect = w / h;
+    this.reproject();
+  }
+
+  reproject() {
+    if (!this.size) return;
+    const [w, h] = this.size;
+    const { left, right, top, bottom } = this.insets;
     // 讓棋盤中心落在沒有被面板蓋住的區域中間
     this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);
     this.camera.updateProjectionMatrix();
@@ -280,7 +287,7 @@ export class BoardScene {
     const tall = (span) => (span / 2 / half) * (h / freeH);
     const wide = (span) => (span / 2 / half) * (h / freeW);
     if (this.follow) return MathUtils.clamp(wide(6), 8, 18);
-    return Math.max(tall(13.6), wide(this.idle ? 16 : 14.8)) + 1.4;
+    return Math.max(tall(13.6), wide(this.idle ? 17.6 : 14.8)) + 1.4;
   }
 
   reframe() { this.zooming = 1; }
