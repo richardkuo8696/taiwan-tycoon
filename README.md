@@ -48,6 +48,7 @@
 ```sh
 npm start   # 打開 http://localhost:8080
 npm test    # 規則引擎和房間邏輯的測試
+npm run stamp   # 改過檔案後、推上 main 之前執行，更新版本號讓玩家拿到新檔
 ```
 
 麥克風和連線功能只能在 `https` 或 `localhost` 使用。
