@@ -56,7 +56,7 @@ function demoState(map) {
   const put = [[0, 5, 1], [2, 0, 2], [3, 0, 3], [5, 1, 0], [6, 1, 5], [8, 2, 4], [9, 2, 1], [11, 2, 3], [13, 3, 2], [14, 3, 5], [16, 4, 3], [18, 5, 4], [19, 5, 4], [20, 5, 5]];
   return {
     settings: { map: map.id },
-    players: Object.keys(TOKENS).map((token, i) => ({ id: `demo${i}`, token, color: COLORS[i], pos: [7, 10, 13, 17, 21, 4][i], out: false })),
+    players: Object.keys(TOKENS).map((token, i) => ({ id: `demo${i}`, token, color: COLORS[i], pos: [7, 10, 13, 17, 21, 4, 25, 29, 32, 35][i], out: false })),
     tiles: Object.fromEntries(put.map(([n, p, level]) => [lands[n], { owner: `demo${p}`, level, mort: false }])),
     blocks: [],
   };
@@ -506,9 +506,20 @@ export class BoardScene {
     const ox = r.corner ? 0 : -r.in[0] * BAND / 2;
     const oz = r.corner ? 0 : -r.in[1] * BAND / 2;
     if (n === 1) return new Vector3(r.x + ox, TOP, r.z + oz);
-    const a = (slot / n) * Math.PI * 2 + 0.6;
-    const spread = r.corner ? 0.52 : 0.31;
+    // 超過六個人就站成內外兩圈
+    const outer = n > 6 ? 7 : n;
+    const inside = slot >= outer;
+    const a = (inside ? (slot - outer) / (n - outer) : slot / outer) * Math.PI * 2 + 0.6;
+    const wide = n > 6 ? 0.62 : 0.52;
+    const spread = (r.corner ? wide : wide * 0.6) * (inside ? 0.36 : 1);
     return new Vector3(r.x + ox + Math.cos(a) * spread, TOP, r.z + oz + Math.sin(a) * spread);
+  }
+
+  /** 同一格人多時棋子縮小，才不會疊在一起 */
+  sizeFor(state, p) {
+    const n = state.players.filter((x) => !x.out && x.pos === p.pos).length;
+    if (RECTS[p.pos].corner) return n > 6 ? 0.72 : 1;
+    return n > 6 ? 0.5 : n > 4 ? 0.72 : 1;
   }
 
   spotFor(state, id) {
@@ -549,6 +560,7 @@ export class BoardScene {
       t.visible = !p.out;
       if (p.out) continue;
       t.position.copy(this.spotFor(state, p.id));
+      t.scale.setScalar(this.sizeFor(state, p));
       this.face(t, p.pos);
     }
     for (const [id, t] of this.tokens) if (!state.players.some((p) => p.id === id)) { drop(t); this.tokens.delete(id); }
@@ -815,12 +827,14 @@ export class BoardScene {
     if (!token) return Promise.resolve();
     const from = token.position.clone();
     const r0 = token.rotation.y;
+    const size = token.scale.x;
     this.moving = true;
     return this.tween(ms, (t) => {
       token.position.lerpVectors(from, to, ease(t));
       const air = Math.sin(t * Math.PI);
       token.position.y = TOP + air * height;
-      token.scale.set(1 - air * 0.1, 1 + air * 0.16, 1 - air * 0.1);
+      const now = size + (1 - size) * Math.min(1, t * 2);
+      token.scale.set(now * (1 - air * 0.1), now * (1 + air * 0.16), now * (1 - air * 0.1));
       token.rotation.y = r0 + (spin ? ease(t) * Math.PI * 4 : 0);
       if (spin && Math.random() < 0.5) this.fx.spark(token.position, token.userData.color, 1, 0.5);
     }).then(() => { this.moving = false; token.scale.setScalar(1); });
@@ -911,6 +925,7 @@ export function tokenPictures() {
     TOKEN_MODELS[kind](g);
     bake(g);
     if (kind === 'scooter') g.rotation.y = -0.5;
+    if (kind === 'train') g.rotation.y = 0.75;
     s.add(g);
     r.render(s, cam);
     out[kind] = canvas.toDataURL();

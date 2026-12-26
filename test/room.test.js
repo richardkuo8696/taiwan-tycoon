@@ -87,3 +87,27 @@ test('文字和設定會被清理', () => {
   const s = cleanSettings({ startCash: 1e9, win: { type: 'rounds', value: -3 }, timer: 7, items: 'yes' }, MODES.classic.settings);
   assert.deepEqual(s, { map: 'taiwan', win: { type: 'rounds', value: 3 }, startCash: 50000, items: false, freeBuild: false, auction: true, teams: false, timer: 60 });
 });
+
+test('十個人都能入座，棋子、顏色和電腦名字都不重複，第十一個人只能觀戰', () => {
+  const { room, errors } = setup();
+  for (let i = 0; i < 6; i++) room.join(`x${i}`, `朋友${i}`, `p${i}`);
+  for (let i = 0; i < 2; i++) room.handle('h', { t: 'addbot' });
+  assert.equal(room.seats.length, 10);
+  for (const key of ['token', 'color', 'name']) assert.equal(new Set(room.seats.map((s) => s[key]).filter(Boolean)).size, 10, key);
+  room.handle('h', { t: 'addbot' });
+  assert.equal(errors().length, 1);
+  room.join('late', '晚到', 'pl');
+  assert.equal(room.seats.length, 10);
+  assert.ok(room.member('late'));
+  room.handle('h', { t: 'start' });
+  assert.equal(room.game.players.length, 10);
+  room.close();
+});
+
+test('一個人配九位電腦，每位電腦都有自己的名字', () => {
+  const { room } = setup();
+  room.handle('g', { t: 'unseat', id: 's2' });
+  for (let i = 0; i < 9; i++) room.handle('h', { t: 'addbot' });
+  assert.equal(new Set(room.seats.map((s) => s.name).filter(Boolean)).size, 10);
+  room.close();
+});

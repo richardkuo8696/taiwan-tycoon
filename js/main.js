@@ -80,7 +80,7 @@ function layout() {
     if (!box || PHONE.matches) scene.setInsets({ left: 0, right: 0, top: 0, bottom: h * 0.5 });
     else if (tall) scene.setInsets({ left: 0, right: 0, top: 30, bottom: Math.min(h * 0.72, h - box.top - $(at).scrollTop) });
     else scene.setInsets({ left: Math.min(w * 0.62, box.right), right: 0, top: 20, bottom: 0 });
-  } else if (TABLET.matches) scene.setInsets({ left: 0, right: 0, top: shown?.players.length > 4 ? 200 : 150, bottom: 285 });
+  } else if (TABLET.matches) scene.setInsets({ left: 0, right: 0, top: shown?.players.length > 4 ? 205 : 150, bottom: 285 });
   else if (!PHONE.matches) {
     const side = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
     scene.setInsets({ left: side('--left'), right: side('--right'), top: 10, bottom: 130 });
@@ -421,7 +421,7 @@ function renderPlayers() {
   const watchers = v.members.filter((m) => m.online && !v.seats.some((s) => s.owner === m.cid));
   const { win } = shown.settings;
   const rate = inflation(shown);
-  const left = el.scrollLeft;
+  const { scrollLeft: left, scrollTop: top } = el;
   fill(el,
     h('div', { class: 'status' },
       h('strong', {}, win.type === 'rounds' ? `第 ${shown.round}／${win.value} 圈` : `第 ${shown.round} 圈`),
@@ -443,10 +443,12 @@ function renderPlayers() {
         notes.length > 0 && h('span', { class: 'notes' }, notes.join('・'))));
     }),
     watchers.length > 0 && h('p', { class: 'hint watch' }, `觀戰：${watchers.map((m) => m.name).join('、')}`));
-  // 手機上玩家列可以左右滑，換人時捲到輪到的那位
+  // 手機上玩家列可以滑動，換人時捲到輪到的那位
   el.scrollLeft = left;
+  el.scrollTop = top;
   const now = el.querySelector('.turn');
   if (now && el.dataset.turn !== turn && el.scrollWidth > el.clientWidth) el.scrollLeft = now.offsetLeft - (el.clientWidth - now.offsetWidth) / 2;
+  if (now && el.dataset.turn !== turn && el.scrollHeight > el.clientHeight) el.scrollTop = now.offsetTop - (el.clientHeight - now.offsetHeight) / 2;
   el.dataset.turn = turn ?? '';
 }
 

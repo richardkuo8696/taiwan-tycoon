@@ -6,9 +6,9 @@ import { newGame, act, actor, RuleError } from './engine.js';
 import { decide } from './bot.js';
 import { eventsMs } from './timing.js';
 
-const MAX_MEMBERS = 12;
+const MAX_MEMBERS = 16;
 const OFFLINE_GRACE = 10000;
-const BOT_NAMES = ['土豆伯', '小美老師', '金店老闆娘', '鐵路迷阿德', '夜市王姊', '里長伯'];
+const BOT_NAMES = ['土豆伯', '小美老師', '金店老闆娘', '鐵路迷阿德', '夜市王姊', '里長伯', '早餐店阿姨', '海產攤大哥', '便當妹', '釣蝦場老闆'];
 
 export const cleanText = (v, max) => (typeof v === 'string' ? [...v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, ' ').trim()].slice(0, max).join('') : '');
 const clampInt = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback);

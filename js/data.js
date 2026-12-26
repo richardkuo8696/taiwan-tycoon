@@ -28,10 +28,14 @@ export const TOKENS = {
   lantern: { name: '天燈' },
   slipper: { name: '藍白拖' },
   pineapple: { name: '鳳梨' },
+  bao: { name: '小籠包' },
+  train: { name: '高鐵' },
+  magpie: { name: '藍鵲' },
+  cat: { name: '石虎' },
 };
 
-export const COLORS = ['#e2493b', '#2b7de0', '#1f9d63', '#f0a51e', '#8a55d3', '#1fb0b5'];
-export const MAX_PLAYERS = 6;
+export const COLORS = ['#e2493b', '#2b7de0', '#1f9d63', '#f0a51e', '#8a55d3', '#1fb0b5', '#ee6aa7', '#96c22b', '#8b5a3a', '#3d4a6b'];
+export const MAX_PLAYERS = 10;
 
 export const MODES = {
   classic: {

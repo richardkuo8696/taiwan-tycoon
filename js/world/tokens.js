@@ -75,8 +75,75 @@ export const TOKEN_MODELS = {
       part(g, cone(0.038, 0.24, 5), k % 2 ? '#2f8f5b' : '#3fae6d', Math.cos(a) * 0.06, 0.52 + k * 0.007, Math.sin(a) * 0.06, { rot: [Math.sin(a) * lean, 0, -Math.cos(a) * lean] });
     }
   },
+  bao(g) {
+    const wood = { rough: 0.6 };
+    part(g, cyl(0.23, 0.23, 0.13, 28), '#d6a562', 0, 0.075, 0, wood);
+    for (const y of [0.025, 0.13]) part(g, new TorusGeometry(0.23, 0.016, 8, 28), '#a9743a', 0, y, 0, { rot: [Math.PI / 2, 0, 0] });
+    part(g, cyl(0.2, 0.2, 0.01, 24), '#f3e7c9', 0, 0.143, 0);
+    part(g, ball(0.18, 24), '#fff6e6', 0, 0.23, 0, { scale: [1, 0.78, 1], rough: 0.35 });
+    for (let k = 0; k < 14; k++) {
+      const a = k * Math.PI / 7;
+      part(g, new CapsuleGeometry(0.013, 0.1, 3, 6), '#ead9bb', Math.cos(a) * 0.085, 0.342, Math.sin(a) * 0.085, { rot: [Math.sin(a) * 0.95, 0, -Math.cos(a) * -0.95] });
+    }
+    part(g, ball(0.035, 10), '#fff6e6', 0, 0.385, 0);
+    for (const s of [-1, 1]) {
+      part(g, ball(0.018, 8), '#2b1a14', s * 0.06, 0.25, 0.165);
+      part(g, ball(0.024, 8), '#ffab9c', s * 0.105, 0.215, 0.143);
+    }
+  },
+  train(g) { // 車頭朝前
+    part(g, new CapsuleGeometry(0.14, 0.36, 8, 20), '#f6f8f8', 0, 0.21, 0, { rot: [Math.PI / 2, 0, 0], rough: 0.25 });
+    part(g, new CapsuleGeometry(0.143, 0.36, 8, 20), '#ef7d22', 0, 0.185, 0, { rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.45], rough: 0.3 });
+    part(g, new CapsuleGeometry(0.146, 0.36, 8, 20), '#2c3138', 0, 0.165, 0, { rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.34], rough: 0.3 });
+    part(g, ball(0.09, 16), '#1d2a33', 0, 0.285, 0.215, { scale: [1, 0.6, 1.15], rough: 0.12 });
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 4; k++) part(g, box(0.012, 0.055, 0.06), '#1d2a33', s * 0.131, 0.255, 0.07 - k * 0.09, { rough: 0.15 });
+      part(g, ball(0.02, 8), '#fff2b8', s * 0.065, 0.2, 0.308, { glow: 2.2 });
+    }
+    part(g, box(0.2, 0.05, 0.42), '#3a4048', 0, 0.075, 0);
+  },
+  magpie(g) {
+    const blue = '#2563c9';
+    part(g, ball(0.15), blue, 0, 0.24, 0, { scale: [0.95, 1, 1.15], rough: 0.5 });
+    part(g, ball(0.11), '#17191f', 0, 0.41, 0.09);
+    part(g, ball(0.112), '#17191f', 0, 0.33, 0.09, { scale: [1, 0.8, 0.9] });
+    part(g, cone(0.038, 0.14, 10), '#e23a2a', 0, 0.405, 0.24, { rot: [Math.PI / 2 + 0.1, 0, 0] });
+    for (const s of [-1, 1]) {
+      part(g, ball(0.024, 10), '#ffd23e', s * 0.075, 0.445, 0.16);
+      part(g, ball(0.013, 8), '#111111', s * 0.084, 0.448, 0.177);
+      part(g, ball(0.12, 14), '#1c4fa6', s * 0.125, 0.25, -0.03, { scale: [0.35, 0.8, 1.3], rot: [-0.3, 0, 0] });
+      part(g, box(0.035, 0.012, 0.03), '#ffffff', s * 0.155, 0.19, -0.14);
+      part(g, cyl(0.014, 0.014, 0.12, 6), '#e23a2a', s * 0.055, 0.06, 0.02);
+      part(g, box(0.05, 0.014, 0.09), '#e23a2a', s * 0.055, 0.01, 0.045);
+    }
+    for (let k = -1; k <= 1; k++) {
+      const len = k ? 0.26 : 0.36;
+      const tail = new Group();
+      tail.position.set(k * 0.04, 0.27, -0.13);
+      tail.rotation.set(0.5, k * -0.16, 0);
+      g.add(tail);
+      part(tail, box(0.06, 0.016, len), blue, 0, 0, -len / 2);
+      part(tail, box(0.06, 0.018, 0.05), '#ffffff', 0, 0, -len);
+    }
+  },
+  cat(g) {
+    const fur = '#c99a5c';
+    part(g, ball(0.16), fur, 0, 0.19, -0.02, { scale: [0.95, 1.1, 0.95] });
+    part(g, ball(0.1), '#fbf1de', 0, 0.2, 0.075, { scale: [0.9, 1.15, 0.8] });
+    part(g, ball(0.14), fur, 0, 0.42, 0.02, { scale: [1.08, 0.94, 0.95] });
+    part(g, ball(0.055, 12), '#fbf1de', 0, 0.385, 0.125, { scale: [1.25, 0.8, 0.8] });
+    part(g, ball(0.018, 8), '#b0563f', 0, 0.408, 0.168);
+    for (const s of [-1, 1]) {
+      part(g, cone(0.055, 0.1, 10), '#6b4526', s * 0.092, 0.55, 0.01, { rot: [0, 0, s * -0.25] });
+      part(g, ball(0.022, 8), '#ffffff', s * 0.095, 0.55, -0.035);
+      part(g, ball(0.02, 8), '#20160f', s * 0.056, 0.437, 0.142);
+      part(g, new CapsuleGeometry(0.01, 0.07, 3, 6), '#fffaf0', s * 0.026, 0.49, 0.128, { rot: [-0.5, 0, 0] });
+      part(g, ball(0.045, 12), '#fbf1de', s * 0.07, 0.04, 0.11);
+      for (const [y, z] of [[0.28, 0.02], [0.2, -0.06], [0.13, 0.02], [0.24, -0.1]]) part(g, ball(0.024, 8), '#5f3c20', s * (y > 0.25 ? 0.125 : 0.142), y, z, { scale: [0.5, 1, 1.3] });
+    }
+    for (let k = 0; k < 6; k++) part(g, ball(0.04, 10), k % 2 ? '#5f3c20' : fur, 0.12 + Math.sin(k * 0.5) * 0.07, 0.06 + k * 0.048, -0.13 - Math.sin(k * 0.55) * 0.05);
+  },
 };
-
 
 /** body 是會跳動、壓扁的部分，底座另外放 */
 export function makeToken(kind, color) {

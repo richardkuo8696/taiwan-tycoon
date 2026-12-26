@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, act, actor, phase, rentOf, worth, playerOf, current, RuleError, liquidity, groupTiles } from '../js/engine.js';
 import { decide } from '../js/bot.js';
-import { MODES, MAPS, SIZE, SALARY, JAIL_POS, ITEMS, TOKENS } from '../js/data.js';
+import { MODES, MAPS, SIZE, SALARY, JAIL_POS, ITEMS, TOKENS, COLORS, MAX_PLAYERS } from '../js/data.js';
 
 const seeded = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -35,7 +35,8 @@ test('每張地圖的資料都完整', () => {
     }
     for (const w of ['depart', 'jailed', 'stuck', 'freed', 'fee', 'pass', 'pot']) assert.ok(m.words[w], id);
   }
-  assert.equal(Object.keys(TOKENS).length, 6);
+  assert.equal(Object.keys(TOKENS).length, MAX_PLAYERS);
+  assert.equal(new Set(COLORS).size, MAX_PLAYERS);
 });
 
 test('買地、付過路費、整區加倍', () => {
@@ -197,8 +198,8 @@ function checkInvariants(s) {
 test('電腦對戰一定能分出勝負，過程中數值都合理', () => {
   const rng = seeded(7);
   for (const mode of Object.keys(MODES)) {
-    for (const n of [2, 3, 6]) {
-      for (let g = 0; g < 12; g++) {
+    for (const n of [2, 3, 6, 10]) {
+      for (let g = 0; g < (n > 6 ? 4 : 12); g++) {
         const s = game(mode, n, { map: Object.keys(MAPS)[g % 4] });
         let steps = 0;
         while (!s.over) {
