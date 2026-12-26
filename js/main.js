@@ -11,7 +11,7 @@ import { BoardScene, tokenPictures } from './scene.js';
 import { eventMs } from './timing.js';
 import { describe } from './log.js';
 import { h, fill, icon, money } from './dom.js';
-import { sfx, isMuted, setMuted } from './audio.js';
+import { sfx, isMuted, setMuted, setTalking } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -153,10 +153,11 @@ async function resume(last) {
 function bind(s) {
   const only = (fn) => (d) => { if (session === s) fn(d); };
   voice = null;
+  setTalking(false);
   s.on('peer', only(() => {
     if (!voice) {
       voice = new Voice(s);
-      voice.addEventListener('change', () => { renderPlayers(); renderBar(); if (document.body.dataset.screen === 'lobby') renderLobby(); });
+      voice.addEventListener('change', () => { setTalking(!!voice?.micOn); renderPlayers(); renderBar(); if (document.body.dataset.screen === 'lobby') renderLobby(); });
     }
     renderBar();
   }));
@@ -737,7 +738,10 @@ function showRules() {
 
 async function toggleMic() {
   if (!voice) return;
-  try { await voice.setMic(!voice.micOn); } catch (e) { toast(e.message, true); }
+  try {
+    await voice.setMic(!voice.micOn);
+    if (voice.micOn && !toggleMic.told) { toggleMic.told = true; toast('坐在一起玩的話，不用開麥克風'); }
+  } catch (e) { toast(e.message, true); }
 }
 
 function renderBar() {

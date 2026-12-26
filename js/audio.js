@@ -9,8 +9,15 @@ export function setMuted(v) {
   try { localStorage.setItem('tycoon.muted', v ? '1' : '0'); } catch { /* 不存也沒關係 */ }
 }
 
+/** 開著麥克風時音效小聲一點，免得被收進去傳給大家 */
+let talking = false;
+export function setTalking(on) { talking = on; }
+
+let bus;
 function out() {
   ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (!bus) { bus = ctx.createGain(); bus.connect(ctx.destination); }
+  bus.gain.value = talking ? 0.4 : 1;
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
@@ -26,7 +33,7 @@ function tone(freq, at, len, vol = 0.12, type = 'triangle', slide = 0) {
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(vol, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0008, t + len);
-  o.connect(g).connect(c.destination);
+  o.connect(g).connect(bus);
   o.start(t);
   o.stop(t + len + 0.02);
 }
@@ -45,7 +52,7 @@ function knock(at, vol, freq) {
   f.frequency.value = freq;
   const g = c.createGain();
   g.gain.value = vol;
-  s.connect(f).connect(g).connect(c.destination);
+  s.connect(f).connect(g).connect(bus);
   s.start(t);
 }
 

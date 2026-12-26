@@ -1,10 +1,16 @@
 // 語音通話：每兩個人之間各建一條 WebRTC 連線（mesh）。
 // 進房時先送出靜音音軌，所以不開麥克風也聽得到別人；開麥時再把音軌換成真的麥克風。
 
+import { Gate, Meter, farLevel, oneWindow } from './gate.js';
+
+const win = oneWindow('tycoon.window', () => current?.applyAll());
+let current = null;
+
 export class Voice extends EventTarget {
   constructor(session) {
     super();
     this.session = session;
+    current = this;
     this.calls = new Map(); // cid -> { call, audio, analyser, volume, muted }
     this.prefs = new Map(); // cid -> { volume, muted }
     this.micOn = false;
@@ -120,17 +126,14 @@ export class Voice extends EventTarget {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('這個瀏覽器不能使用麥克風');
       let stream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: 'all', noiseSuppression: true, autoGainControl: true } });
       } catch (e) {
         throw new Error(e.name === 'NotFoundError' ? '找不到麥克風' : '沒有麥克風權限，請在網址列旁允許使用麥克風');
       }
       this.audioContext().resume();
       [this.micTrack] = stream.getAudioTracks();
       this.micTrack.onended = () => { this.releaseMic(); this.setMic(false); };
-      this.selfAnalyser = this.ctx.createAnalyser();
-      this.selfAnalyser.fftSize = 512;
-      this.selfSource = this.ctx.createMediaStreamSource(new MediaStream([this.micTrack]));
-      this.selfSource.connect(this.selfAnalyser);
+      this.guard(this.micTrack);
     }
     if (!on) this.releaseMic(); // 關麥時真的放掉麥克風，錄音指示燈才會熄滅
     for (const c of this.calls.values()) this.swapTrack(c);
@@ -141,12 +144,24 @@ export class Voice extends EventTarget {
     }
   }
 
+  /** 看著大家的音量，把喇叭漏回麥克風的聲音擋下來 */
+  guard(track) {
+    try { this.meter = new Meter(this.ctx, track); } catch { /* 量不到就不擋，至少聲音會通 */ }
+    const gate = new Gate();
+    this.guardTimer = setInterval(() => {
+      const mine = this.meter?.read() ?? null;
+      const far = Math.max(0, ...[...this.calls.values()].map((c) => (c.audio.muted ? 0 : farLevel(c.call.peerConnection) * c.audio.volume)));
+      const ok = win.active && (mine === null || gate.step(performance.now(), mine, far));
+      if (track.enabled !== ok) track.enabled = ok;
+    }, 40);
+  }
+
   releaseMic() {
+    clearInterval(this.guardTimer);
+    this.meter?.stop();
+    this.meter = null;
     this.micTrack?.stop();
     this.micTrack = null;
-    this.selfSource?.disconnect();
-    this.selfSource = null;
-    this.selfAnalyser = null;
   }
 
   /* ---------- 每個人的音量 ---------- */
@@ -164,17 +179,19 @@ export class Voice extends EventTarget {
     if (!c) return;
     const p = this.pref(cid);
     c.audio.volume = p.volume;
-    c.audio.muted = p.muted;
+    c.audio.muted = p.muted || !win.active;
   }
+
+  applyAll() { for (const cid of this.calls.keys()) this.applyPrefs(cid); }
 
   /** 對方的語音是否接通 */
   connected(cid) { return !!this.calls.get(cid)?.audio.srcObject; }
 
   /** 0 到 1 的即時音量，用來顯示誰在說話 */
   level(cid) {
-    const analyser = cid === this.session.cid ? this.selfAnalyser : this.calls.get(cid)?.analyser;
+    const analyser = cid === this.session.cid ? this.meter?.node : this.calls.get(cid)?.analyser;
     if (!analyser) return 0;
-    this.buffer ??= new Uint8Array(512);
+    this.buffer ??= new Uint8Array(512); // 自己的比較長，只看前半
     analyser.getByteTimeDomainData(this.buffer);
     let sum = 0;
     for (const v of this.buffer) sum += ((v - 128) / 128) ** 2;
