@@ -43,6 +43,7 @@ const PATHS = {
   chat: 'M4 5h16v11H10l-4 4v-4H4V5Z',
   link: 'M9 12h6M10 7H8a5 5 0 0 0 0 10h2M14 7h2a5 5 0 0 1 0 10h-2',
   close: 'M6 6l12 12M18 6 6 18',
+  sparkle: 'M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8L11 4ZM18.5 3v4M16.5 5h4M19 16v4M17 18h4',
   back: 'M10 6l-6 6 6 6M4 12h16',
   plus: 'M12 5v14M5 12h14',
 };

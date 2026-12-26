@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, act, actor, phase, rentOf, worth, playerOf, current, RuleError, liquidity } from '../js/engine.js';
+import { newGame, act, actor, phase, rentOf, worth, playerOf, current, RuleError, liquidity, groupTiles } from '../js/engine.js';
 import { decide } from '../js/bot.js';
-import { MODES, TILES, SIZE, SALARY, JAIL_POS, ITEMS, CARDS, groupTiles, GROUPS } from '../js/data.js';
+import { MODES, MAPS, SIZE, SALARY, JAIL_POS, ITEMS, TOKENS } from '../js/data.js';
 
 const seeded = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -19,11 +19,23 @@ const rolls = (...dice) => { let k = 0; return () => (k < dice.length ? (dice[k+
 const own = (s, id, ...tiles) => tiles.forEach((i) => { s.tiles[i] = { owner: id, level: 0, mort: false }; });
 const total = (s) => s.pot + s.players.reduce((n, p) => n + p.cash, 0);
 
-test('棋盤資料完整', () => {
-  assert.equal(SIZE, 36);
-  [0, 9, 18, 27].forEach((i, k) => assert.equal(TILES[i].type, ['start', 'jail', 'rest', 'gojail'][k]));
-  Object.keys(GROUPS).forEach((g) => assert.equal(groupTiles(g).length, 3));
-  assert.ok(CARDS.chance.concat(CARDS.fate).every((c) => !c.fx.item || c.alt));
+test('每張地圖的資料都完整', () => {
+  for (const [id, m] of Object.entries(MAPS)) {
+    assert.equal(m.tiles.length, SIZE, id);
+    [0, 9, 18, 27].forEach((i, k) => assert.equal(m.tiles[i].type, ['start', 'jail', 'rest', 'gojail'][k]));
+    const count = (type) => m.tiles.filter((t) => t.type === type).length;
+    assert.deepEqual(['land', 'station', 'utility', 'chance', 'fate', 'tax'].map(count), [21, 4, 2, 2, 2, 1], id);
+    assert.ok(m.tiles.every((t) => t.name), id);
+    assert.equal(new Set(m.tiles.filter((t) => t.price).map((t) => t.name)).size, 27, id);
+    Object.keys(m.groups).forEach((g) => assert.equal(groupTiles({ settings: { map: id } }, g).length, 3));
+    assert.equal(m.levels.length, 6);
+    for (const c of [...m.cards.chance, ...m.cards.fate]) {
+      assert.ok(c.text && (!c.fx.item || c.alt), id);
+      if ('go' in c.fx) assert.ok(c.fx.go >= 0, `${id}：${c.text}`);
+    }
+    for (const w of ['depart', 'jailed', 'stuck', 'freed', 'fee', 'pass', 'pot']) assert.ok(m.words[w], id);
+  }
+  assert.equal(Object.keys(TOKENS).length, 6);
 });
 
 test('買地、付過路費、整區加倍', () => {
@@ -187,7 +199,7 @@ test('電腦對戰一定能分出勝負，過程中數值都合理', () => {
   for (const mode of Object.keys(MODES)) {
     for (const n of [2, 3, 6]) {
       for (let g = 0; g < 12; g++) {
-        const s = game(mode, n);
+        const s = game(mode, n, { map: Object.keys(MAPS)[g % 4] });
         let steps = 0;
         while (!s.over) {
           act(s, actor(s), decide(s, actor(s), rng), rng);
@@ -206,7 +218,7 @@ test('隨機亂玩也不會弄壞狀態，被拒絕的動作不改變任何東�
   const types = ['roll', 'roll', 'end', 'end', 'buy', 'skip', 'upgrade', 'build', 'sell', 'mortgage', 'unmortgage', 'raise', 'trade',
     'accept', 'reject', 'item', 'item', 'bid', 'pass', 'bail', 'jailcard'];
   for (let g = 0; g < 40; g++) {
-    const s = game(pick(Object.keys(MODES)), 4);
+    const s = game(pick(Object.keys(MODES)), 4, { map: pick(Object.keys(MAPS)) });
     for (let k = 0; k < 3000 && !s.over; k++) {
       const tile = () => Math.floor(rng() * SIZE);
       const a = {

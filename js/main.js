@@ -1,9 +1,9 @@
 // 進入點：把連線（Session）、語音（Voice）、棋盤（BoardScene）和介面接在一起。
 
-import { TILES, GROUPS, ITEMS, CARDS, MODES, TOKENS, MAX_PLAYERS, LEVEL_NAMES, STATION_RENT, UTILITY_MULT, JAIL_FEE, isOwnable } from './data.js';
+import { MAPS, DEFAULT_MAP, boardOf, ITEMS, MODES, TOKENS, MAX_PLAYERS, STATION_RENT, UTILITY_MULT, JAIL_FEE } from './data.js';
 import {
   actor, phase, playerOf, worth, tilesOf, rentOf, houseCost, mortgageValue, unmortgageCost, canBuild, canSell, canMortgage,
-  canUnmortgage, canTradeTile, itemTargets, ranking, inflation, BID_STEP,
+  canUnmortgage, canTradeTile, isOwnable, itemTargets, ranking, inflation, BID_STEP,
 } from './engine.js';
 import { Session, lastSession, cleanCode } from './session.js';
 import { Voice } from './voice.js';
@@ -28,8 +28,16 @@ let targeting = null; // 正在棋盤上選道具目標
 let unread = 0;
 let deadline = 0;
 let busy = false;
+// 首頁每次展示不同的地圖
+const homeMap = Object.keys(MAPS)[Math.floor(Math.random() * 4)];
 
 /* ---------- 共用 ---------- */
+
+/** 這一局（或大廳選到）的地圖 */
+const board = () => boardOf(shown ?? session?.game ?? session?.view);
+const tileOf = (i) => board().tiles[i];
+const groupColor = (t) => board().groups[t.group]?.color ?? 'var(--ink)';
+const kindName = (t) => board().groups[t.group]?.name ?? (t.type === 'station' ? board().stationName : '公用事業');
 
 const button = (label, onclick, cls = '', extra = {}) => h('button', { type: 'button', class: `btn ${cls}`, onclick, ...extra }, label);
 const nameOf = (id) => playerOf(shown ?? session.game, id)?.name ?? '';
@@ -74,7 +82,7 @@ function savedName() { try { return localStorage.getItem('tycoon.name') ?? ''; }
 
 function renderHome() {
   screen('home');
-  scene?.sync(null);
+  scene?.sync(null, homeMap);
   const invited = cleanCode(location.hash.slice(1));
   const last = lastSession();
   const name = h('input', { type: 'text', id: 'name', maxlength: 10, value: savedName(), placeholder: '例如：阿明', 'data-key': 'name' });
@@ -92,7 +100,7 @@ function renderHome() {
   fill($('home'),
     h('div', { class: 'hero' },
       h('h1', {}, '環島大亨'),
-      h('p', { class: 'lead' }, '從臺北車站出發，沿路買地蓋樓。開個房間把網址傳給朋友，就能邊玩邊講話。'),
+      h('p', { class: 'lead' }, '買地、蓋樓、收過路費，從台灣一路玩到外太空。開個房間把網址傳給朋友，就能邊玩邊講話。'),
       h('form', { class: 'ticket stack', onsubmit: (e) => { e.preventDefault(); if (invited) join(); else go('host'); } },
         h('label', { for: 'name' }, '你的名字'), name,
         invited
@@ -226,8 +234,9 @@ function pickToken(seat) {
 
 function renderLobby() {
   if (!session?.view) return;
-  if (document.body.dataset.screen !== 'lobby') { screen('lobby'); scene.sync(null); renderBar(); }
+  if (document.body.dataset.screen !== 'lobby') { screen('lobby'); renderBar(); }
   const v = session.view;
+  if (!scene.idle || scene.map.id !== boardOf(v).id) scene.sync(null, boardOf(v).id);
   const host = isHost();
   const full = v.seats.length >= MAX_PLAYERS;
   const set = v.settings;
@@ -269,6 +278,11 @@ function renderLobby() {
         button([icon('plus'), '同機玩家'], () => session.send({ t: 'addlocal', name: `玩家${v.seats.length + 1}` }), 'small', { disabled: full }),
         !v.seats.some((s) => s.owner === session.cid) && button('我要入座', () => session.send({ t: 'sit' }), 'small red', { disabled: full })),
       watchers.length > 0 && h('p', { class: 'hint' }, `觀戰：${watchers.map((m) => m.name).join('、')}`),
+      h('h3', {}, '地圖'),
+      h('div', { class: 'maps' }, Object.values(MAPS).map((m) => h('button', {
+        type: 'button', class: `map ${set.map === m.id || (!set.map && m.id === DEFAULT_MAP) ? 'on' : ''}`, disabled: !host, 'aria-pressed': String(set.map === m.id), title: m.desc,
+        onclick: () => change({ map: m.id }),
+      }, h('img', { src: `img/maps/${m.id}.jpg`, alt: '', width: 480, height: 270 }), h('strong', {}, m.name), h('span', {}, m.desc)))),
       h('h3', {}, '玩法'),
       h('div', { class: 'modes' }, Object.entries(MODES).map(([key, m]) => h('button', {
         type: 'button', class: `mode ${v.mode === key ? 'on' : ''}`, disabled: !host, 'aria-pressed': String(v.mode === key),
@@ -296,6 +310,7 @@ function enterGame() {
   shown = first;
   scene.setFollow(innerWidth < 700 && innerWidth < innerHeight);
   scene.setActive(actor(shown), shown);
+  if (queue[0]?.events.some((e) => e.t === 'start')) scene.intro();
   renderBar();
   renderPlayers();
   renderAction();
@@ -317,7 +332,7 @@ async function pump() {
     const cash = Object.fromEntries((shown ?? state).players.map((p) => [p.id, p.cash]));
     for (const e of events) {
       if (session !== mine || !session.game) break;
-      const line = describe(e, (id) => playerOf(state, id)?.name ?? '');
+      const line = describe(e, (id) => playerOf(state, id)?.name ?? '', boardOf(state));
       if (line) addLog(line, e);
       if (e.t === 'turn') scene.setActive(e.id, state);
       if (rush) continue;
@@ -376,7 +391,7 @@ async function showCard(e, state) {
   const p = playerOf(state, e.id);
   fill($('card'), h('div', { class: `drawn ${e.deck}` },
     h('small', {}, e.deck === 'chance' ? '機會' : '命運'),
-    h('p', {}, CARDS[e.deck][e.n].text),
+    h('p', {}, boardOf(state).cards[e.deck][e.n].text),
     h('span', { class: 'by' }, pic(p.token), p.name)));
   await wait(eventMs(e) - 100);
   fill($('card'));
@@ -400,7 +415,7 @@ function renderPlayers() {
     shown.players.map((p) => {
       const seat = seatOf(p.id);
       const m = memberOf(seat?.owner);
-      const notes = [p.out && '破產', p.jail > 0 && '塞車中', p.slow > 0 && '烏龜', !seat?.bot && seat?.auto && '託管', !seat?.bot && m && !m.online && '離線', seat?.bot && '電腦'].filter(Boolean);
+      const notes = [p.out && '破產', p.jail > 0 && board().words.stuck, p.slow > 0 && '烏龜', !seat?.bot && seat?.auto && '託管', !seat?.bot && m && !m.online && '離線', seat?.bot && '電腦'].filter(Boolean);
       return h('button', {
         type: 'button', class: `player ${p.id === turn ? 'turn' : ''} ${p.out ? 'out' : ''}`, style: { '--c': p.color }, 'data-id': p.id, 'data-cid': seat?.owner ?? '',
         onclick: () => showPlayer(p.id),
@@ -424,8 +439,8 @@ function renderPlayers() {
 const send = (id, action) => session.send({ t: 'act', seat: id, action });
 
 function tileLine(i) {
-  const t = TILES[i];
-  return h('span', { class: 'tileline', style: { '--g': GROUPS[t.group]?.color ?? '#12383c' } }, t.name);
+  const t = tileOf(i);
+  return h('span', { class: 'tileline', style: { '--g': groupColor(t) } }, t.name);
 }
 
 function renderAction() {
@@ -473,27 +488,27 @@ function renderAction() {
       type: 'button', class: 'item', title: ITEMS[key].desc, onclick: () => showItem(id, key),
     }, ITEMS[key].name)));
     body = me.jail
-      ? [head(`塞在國道上，還有 ${me.jail} 次機會`), h('div', { class: 'row wrap' },
+      ? [head(`${board().words.jailed}，還有 ${me.jail} 次機會`), h('div', { class: 'row wrap' },
         go('擲同點脫困', { type: 'roll' }), go(`付 ${money(JAIL_FEE)} 上路`, { type: 'bail' }, '', { disabled: me.cash < JAIL_FEE }),
-        me.jailCards > 0 && go('用省道密技', { type: 'jailcard' }, ''), more)]
+        me.jailCards > 0 && go(`用${board().words.pass}`, { type: 'jailcard' }, ''), more)]
       : [head(s.doubles ? '同點，再擲一次' : '輪到你了'), items, h('div', { class: 'row wrap' }, go(me.slow ? '慢慢走 1 步' : '擲骰子', { type: 'roll' }, 'red big'), more)];
   } else if (ph === 'buy') {
-    const t = TILES[me.pos];
+    const t = tileOf(me.pos);
     const short = me.cash < t.price;
     body = [head(['來到', tileLine(me.pos)]),
-      h('p', { class: 'hint' }, short ? `還差 ${money(t.price - me.cash)}，可以先到「地產」抵押籌錢。` : `${GROUPS[t.group]?.name ?? (t.type === 'station' ? '車站' : '公用事業')}・過路費 ${t.rent ? money(t.rent[0]) : t.type === 'station' ? `${money(STATION_RENT[1])} 起` : `骰子點數 × ${UTILITY_MULT[1]} 起`}`),
+      h('p', { class: 'hint' }, short ? `還差 ${money(t.price - me.cash)}，可以先到「地產」抵押籌錢。` : `${kindName(t)}・過路費 ${t.rent ? money(t.rent[0]) : t.type === 'station' ? `${money(STATION_RENT[1])} 起` : `骰子點數 × ${UTILITY_MULT[1]} 起`}`),
       h('div', { class: 'row wrap' }, go(`買下 ${money(t.price)}`, { type: 'buy' }, 'red big', { disabled: short }),
         go(s.settings.auction ? '不買，拿去拍賣' : '不買', { type: 'skip' }, ''), button('看細節', () => showTile(me.pos), 'ghost'), more)];
   } else if (ph === 'upgrade') {
     const own = s.tiles[me.pos];
     body = [head(['回到自己的', tileLine(me.pos)]),
-      h('p', { class: 'hint' }, `過路費 ${money(rentOf(s, me.pos))} → ${money(Math.round(TILES[me.pos].rent[own.level + 1] * inflation(s) / 10) * 10)}`),
-      h('div', { class: 'row wrap' }, go(`加蓋成${LEVEL_NAMES[own.level + 1]} ${money(houseCost(me.pos))}`, { type: 'upgrade' }, 'red big'), go('先不要', { type: 'skip' }, ''), more)];
+      h('p', { class: 'hint' }, `過路費 ${money(rentOf(s, me.pos))} → ${money(Math.round(tileOf(me.pos).rent[own.level + 1] * inflation(s) / 10) * 10)}`),
+      h('div', { class: 'row wrap' }, go(`加蓋成${board().levels[own.level + 1]} ${money(houseCost(s, me.pos))}`, { type: 'upgrade' }, 'red big'), go('先不要', { type: 'skip' }, ''), more)];
   } else if (ph === 'auction') {
     const a = s.auction;
     const bids = [BID_STEP, 500, 1000].filter((n) => me.cash >= a.bid + n);
     body = [head(['拍賣', tileLine(a.tile)]),
-      h('p', { class: 'hint' }, a.by ? `目前最高 ${money(a.bid)}（${nameOf(a.by)}），原價 ${money(TILES[a.tile].price)}` : `還沒有人出價，原價 ${money(TILES[a.tile].price)}`),
+      h('p', { class: 'hint' }, a.by ? `目前最高 ${money(a.bid)}（${nameOf(a.by)}），原價 ${money(tileOf(a.tile).price)}` : `還沒有人出價，原價 ${money(tileOf(a.tile).price)}`),
       h('div', { class: 'row wrap' }, bids.map((n, k) => go(`出 ${money(a.bid + n)}`, { type: 'bid', amount: a.bid + n }, k ? '' : 'red')), go('放棄', { type: 'pass' }, 'ghost'), button('看細節', () => showTile(a.tile), 'ghost'))];
   } else if (ph === 'debt') {
     const d = s.debts[0];
@@ -572,10 +587,10 @@ function manageButtons(id, i) {
   const act = (label, type, cls = '') => button(label, () => send(id, { type, tile: i }), `small ${cls}`);
   const debt = phase(s) === 'debt';
   return [
-    !s.settings.freeBuild && !debt && canBuild(s, id, i) && act(`蓋${LEVEL_NAMES[s.tiles[i].level + 1]} ${money(houseCost(i))}`, 'build', 'red'),
-    canSell(s, id, i) && act(`拆一級 +${money(houseCost(i) / 2)}`, 'sell'),
-    canMortgage(s, id, i) && act(`抵押 +${money(mortgageValue(i))}`, 'mortgage'),
-    !debt && canUnmortgage(s, id, i) && act(`贖回 ${money(unmortgageCost(i))}`, 'unmortgage'),
+    !s.settings.freeBuild && !debt && canBuild(s, id, i) && act(`蓋${board().levels[s.tiles[i].level + 1]} ${money(houseCost(shown, i))}`, 'build', 'red'),
+    canSell(s, id, i) && act(`拆一級 +${money(houseCost(shown, i) / 2)}`, 'sell'),
+    canMortgage(s, id, i) && act(`抵押 +${money(mortgageValue(shown, i))}`, 'mortgage'),
+    !debt && canUnmortgage(s, id, i) && act(`贖回 ${money(unmortgageCost(shown, i))}`, 'unmortgage'),
   ].filter(Boolean);
 }
 
@@ -583,29 +598,29 @@ const TILE_INFO = {
   start: '每次經過或停在這裡都能領 $2,000。',
   chance: '抽一張機會卡。',
   fate: '抽一張命運卡。',
-  jail: '只是路過就沒事。被送來的人要擲出同點、付 $500 或用密技才能離開，最多塞 3 回合。',
+  jail: '只是路過就沒事。被送來的人要擲出同點、付 $500 或用脫困卡才能離開，最多待 3 回合。',
   rest: '停在這裡可以領走公庫裡所有的稅金和罰款。',
-  gojail: '導航帶錯路，直接去國道塞車，而且不能領薪水。',
+  gojail: '走錯路了，直接被送去受困，而且不能領薪水。',
   tax: '付 $1,500 給公庫。',
 };
 
 function showTile(i) {
   live('tile', () => {
-    const t = TILES[i];
-    if (!isOwnable(i)) return h('div', { class: 'stack' }, h('h2', {}, t.name), h('p', {}, TILE_INFO[t.type]));
+    const t = tileOf(i);
+    if (!isOwnable(shown, i)) return h('div', { class: 'stack' }, h('h2', {}, t.name), h('p', {}, TILE_INFO[t.type]));
     const s = shown;
     const own = s?.tiles[i];
     const owner = own && playerOf(s, own.owner);
     const row = (label, value, on) => h('tr', { class: on ? 'on' : '' }, h('th', {}, label), h('td', {}, value));
-    const rows = t.rent ? t.rent.map((r, k) => row(LEVEL_NAMES[k], money(r), own && !own.mort && own.level === k))
-      : t.type === 'station' ? STATION_RENT.slice(1).map((r, k) => row(`擁有 ${k + 1} 座車站`, money(r)))
+    const rows = t.rent ? t.rent.map((r, k) => row(board().levels[k], money(r), own && !own.mort && own.level === k))
+      : t.type === 'station' ? STATION_RENT.slice(1).map((r, k) => row(`擁有 ${k + 1} 座${board().stationName}`, money(r)))
         : UTILITY_MULT.slice(1).map((r, k) => row(`擁有 ${k + 1} 家公司`, `骰子點數 × ${r}`));
-    return h('div', { class: 'deed ticket', style: { '--g': GROUPS[t.group]?.color ?? '#12383c' } },
-      h('header', {}, h('small', {}, t.group ? `${GROUPS[t.group].name}・${t.town}` : t.type === 'station' ? '車站' : '公用事業'), h('h2', {}, t.name)),
+    return h('div', { class: 'deed ticket', style: { '--g': groupColor(t) } },
+      h('header', {}, h('small', {}, t.group ? `${kindName(t)}・${t.town}` : kindName(t)), h('h2', {}, t.name)),
       h('table', {}, h('tbody', {}, rows)),
-      h('p', { class: 'hint' }, `地價 ${money(t.price)}${t.group ? `・每級建築 ${money(houseCost(i))}` : ''}・抵押 ${money(mortgageValue(i))}`),
+      h('p', { class: 'hint' }, `地價 ${money(t.price)}${t.group ? `・每級建築 ${money(houseCost(shown, i))}` : ''}・抵押 ${money(mortgageValue(shown, i))}`),
       t.group && h('p', { class: 'hint' }, '同一區三塊地都是你的時，空地過路費加倍。'),
-      owner && h('p', { class: 'owner', style: { '--c': owner.color } }, pic(owner.token), `${owner.name} 的地`, own.mort ? '（抵押中，不收過路費）' : `，現在過路費 ${t.type === 'utility' ? `點數 × ${UTILITY_MULT[tilesOf(s, owner.id).filter((j) => TILES[j].type === 'utility').length]}` : money(rentOf(s, i))}`),
+      owner && h('p', { class: 'owner', style: { '--c': owner.color } }, pic(owner.token), `${owner.name} 的地`, own.mort ? '（抵押中，不收過路費）' : `，現在過路費 ${t.type === 'utility' ? `點數 × ${UTILITY_MULT[tilesOf(s, owner.id).filter((j) => tileOf(j).type === 'utility').length]}` : money(rentOf(s, i))}`),
       owner && h('div', { class: 'row wrap' }, manageButtons(owner.id, i)));
   });
 }
@@ -615,9 +630,9 @@ function estateList(id, withButtons) {
   if (!list.length) return h('p', { class: 'hint' }, '還沒有任何土地。');
   return h('ul', { class: 'estate' }, list.map((i) => {
     const own = shown.tiles[i];
-    return h('li', { class: own.mort ? 'mort' : '', style: { '--g': GROUPS[TILES[i].group]?.color ?? '#12383c' } },
-      h('button', { type: 'button', class: 'link', onclick: () => showTile(i) }, TILES[i].name),
-      h('span', { class: 'hint' }, own.mort ? '抵押中' : own.level ? LEVEL_NAMES[own.level] : ''),
+    return h('li', { class: own.mort ? 'mort' : '', style: { '--g': groupColor(tileOf(i)) } },
+      h('button', { type: 'button', class: 'link', onclick: () => showTile(i) }, tileOf(i).name),
+      h('span', { class: 'hint' }, own.mort ? '抵押中' : own.level ? board().levels[own.level] : ''),
       withButtons && h('span', { class: 'row wrap end' }, manageButtons(id, i)));
   }));
 }
@@ -638,7 +653,7 @@ function showPlayer(id) {
     return h('div', { class: 'stack' },
       h('div', { class: 'row' }, pic(p.token, 'token big'), h('div', {}, h('h2', {}, p.name), h('p', { class: 'hint' }, `現金 ${money(p.cash)}・總資產 ${money(worth(shown, id))}`))),
       p.items.length > 0 && h('p', {}, `道具：${p.items.map((k) => ITEMS[k].name).join('、')}`),
-      p.jailCards > 0 && h('p', {}, `省道密技 ${p.jailCards} 張`),
+      p.jailCards > 0 && h('p', {}, `${board().words.pass} ${p.jailCards} 張`),
       pref && h('div', { class: 'voicepref' },
         h('label', { class: 'field' }, `對方的音量${voice.connected(cid) ? '' : '（語音連接中）'}`,
           h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: pref.volume, oninput: (e) => voice.setPref(cid, { volume: Number(e.target.value) }) })),
@@ -659,9 +674,9 @@ function showTrade(id) {
     const mine = tilesOf(shown, owner).filter((i) => canTradeTile(shown, owner, i));
     if (!mine.length) return h('p', { class: 'hint' }, '沒有可以交易的地');
     return h('div', { class: 'chips' }, mine.map((i) => h('button', {
-      type: 'button', class: `chip ${chosen.has(i) ? 'on' : ''}`, 'aria-pressed': String(chosen.has(i)), style: { '--g': GROUPS[TILES[i].group]?.color ?? '#12383c' },
+      type: 'button', class: `chip ${chosen.has(i) ? 'on' : ''}`, 'aria-pressed': String(chosen.has(i)), style: { '--g': groupColor(tileOf(i)) },
       onclick: () => { if (chosen.has(i)) chosen.delete(i); else chosen.add(i); draw(); },
-    }, TILES[i].name, shown.tiles[i].mort && '（抵押）')));
+    }, tileOf(i).name, shown.tiles[i].mort && '（抵押）')));
   };
   const cashField = (label, max, sign) => h('label', { class: 'field' }, label, h('input', {
     type: 'number', min: 0, max, step: 100, inputmode: 'numeric', value: Math.max(0, cash * sign), 'data-key': label,
@@ -704,16 +719,16 @@ function showResult() {
 function showRules() {
   dialog(h('div', { class: 'stack prose' },
     h('h2', {}, '怎麼玩'),
-    h('p', {}, '輪到你時擲兩顆骰子前進。停在沒有主人的地可以買下來，停在別人的地要付過路費。擲出同點可以再擲一次，連續三次同點會被送去國道塞車。'),
+    h('p', {}, `輪到你時擲兩顆骰子前進。停在沒有主人的地可以買下來，停在別人的地要付過路費。擲出同點可以再擲一次，連續三次同點會被送去「${tileOf(9).name}」。`),
     h('h3', {}, '蓋房子'),
     h('p', {}, '「經典」要收集同一區的三塊地才能蓋，而且要平均往上蓋。其他玩法只要再次踩到自己的地就能加蓋一級，最高是地標。'),
     h('h3', {}, '沒錢的時候'),
     h('p', {}, '可以把土地抵押給銀行換半價現金，或拆掉建築拿回一半費用。全部賣光還是付不出來就破產，土地歸債主。'),
     h('h3', {}, '公庫和漲價'),
-    h('p', {}, '稅金和罰款會累積在公庫，停在「泡湯休息」的人全部領走。沒有圈數限制的玩法從第 21 圈起，過路費每圈多漲兩成。'),
+    h('p', {}, `稅金和罰款會累積在公庫，停在「${tileOf(18).name}」的人全部領走。沒有圈數限制的玩法從第 21 圈起，過路費每圈多漲兩成。`),
     h('h3', {}, '道具'),
     h('ul', {}, Object.values(ITEMS).map((i) => h('li', {}, h('b', {}, i.name), `：${i.desc}`))),
-    h('p', {}, '擲骰子前可以用一個道具。經過臺北車站會拿到一個，身上最多五個。'),
+    h('p', {}, `擲骰子前可以用一個道具。經過「${tileOf(0).name}」會拿到一個，身上最多五個。`),
     h('h3', {}, '一起玩'),
     h('p', {}, '按右上角的麥克風就能講話，快捷鍵是 M。點玩家的名字可以調整對方的音量。斷線的人回到同一個網址就能接著玩，離線時由電腦代打；房主離線時，其他人可以接手主持。')), { wide: true });
 }
@@ -733,6 +748,11 @@ function renderBar() {
     at === 'game' && ib('chat', '紀錄和聊天', toggleSide, 'sidebtn', unread ? h('b', { class: 'badge' }, String(Math.min(unread, 99))) : []),
     at === 'game' && ib('camera', scene.follow ? '看整個棋盤' : '跟著棋子', () => { scene.setFollow(!scene.follow); renderBar(); }, scene.follow ? 'on' : ''),
     ib(isMuted() ? 'mute' : 'sound', isMuted() ? '打開音效' : '關閉音效', () => { setMuted(!isMuted()); renderBar(); }),
+    ib('sparkle', scene?.quality === 'high' ? '畫質：精緻，按一下改成省電' : '畫質：省電，按一下改成精緻', () => {
+      scene.setQuality(scene.quality === 'high' ? 'low' : 'high');
+      toast(scene.quality === 'high' ? '已改成精緻畫質' : '已改成省電畫質');
+      renderBar();
+    }, scene?.quality === 'high' ? 'on' : ''),
     ib('help', '怎麼玩', showRules),
     at === 'game' && ib('exit', '離開', leaveMenu));
 }
@@ -851,6 +871,8 @@ function boot() {
     showTile(i);
   };
   scene.onStep = () => sfx('step');
+  scene.onQuality = renderBar;
+  scene.fx.onBoom = () => sfx('boom');
   renderHome();
   renderBar();
   speakingLoop();
@@ -859,4 +881,5 @@ function boot() {
   if (last?.sameTab && (!invited || invited === last.code)) resume(last);
 }
 addEventListener('hashchange', () => { if (!session) renderHome(); });
+if (['localhost', '127.0.0.1'].includes(location.hostname)) Object.defineProperty(window, '__scene', { get: () => scene }); // 開發時方便檢查畫面
 boot();

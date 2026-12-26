@@ -11,4 +11,4 @@ export const PEER_OPTIONS = {
 };
 
 export const ROOM_PREFIX = 'tw-tycoon-v1-';
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;

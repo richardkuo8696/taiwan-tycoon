@@ -85,5 +85,5 @@ test('文字和設定會被清理', () => {
   assert.equal(cleanText({}, 5), '');
   assert.equal([...cleanText('😀'.repeat(20), 10)].length, 10);
   const s = cleanSettings({ startCash: 1e9, win: { type: 'rounds', value: -3 }, timer: 7, items: 'yes' }, MODES.classic.settings);
-  assert.deepEqual(s, { win: { type: 'rounds', value: 3 }, startCash: 50000, items: false, freeBuild: false, auction: true, teams: false, timer: 60 });
+  assert.deepEqual(s, { map: 'taiwan', win: { type: 'rounds', value: 3 }, startCash: 50000, items: false, freeBuild: false, auction: true, teams: false, timer: 60 });
 });

@@ -3,13 +3,15 @@
 // 規則不允許的動作一律丟出 RuleError，呼叫端應該先複製 state 再呼叫。
 
 import {
-  TILES, SIZE, JAIL_POS, JAIL_FEE, STATION_RENT, UTILITY_MULT, CARDS, ITEMS, MAX_ITEMS,
-  GROUPS, SALARY, INFLATION_ROUND, groupTiles, isOwnable,
+  SIZE, JAIL_POS, JAIL_FEE, STATION_RENT, UTILITY_MULT, ITEMS, MAX_ITEMS,
+  SALARY, INFLATION_ROUND, boardOf,
 } from './data.js';
 
 export class RuleError extends Error {}
 const need = (ok, msg) => { if (!ok) throw new RuleError(msg); };
 const isTile = (i) => Number.isInteger(i) && i >= 0 && i < SIZE;
+
+const allTiles = Array.from({ length: SIZE }, (_, i) => i);
 
 export const BID_STEP = 100;
 export const TRADES_PER_TURN = 3;
@@ -56,7 +58,8 @@ export const ownerOf = (s, i) => s.tiles[i]?.owner ?? null;
 export const levelOf = (s, i) => s.tiles[i]?.level ?? 0;
 export const tilesOf = (s, id) => Object.keys(s.tiles).map(Number).filter((i) => s.tiles[i].owner === id);
 export const allies = (s, a, b) => a === b || (s.settings.teams && playerOf(s, a).team === playerOf(s, b).team);
-export const hasGroup = (s, id, g) => groupTiles(g).every((i) => ownerOf(s, i) === id);
+export const groupTiles = (s, g) => boardOf(s).tiles.flatMap((t, i) => (t.group === g ? [i] : []));
+export const hasGroup = (s, id, g) => groupTiles(s, g).every((i) => ownerOf(s, i) === id);
 
 export function phase(s) {
   if (s.over) return 'over';
@@ -77,14 +80,15 @@ export function actor(s) {
   }
 }
 
-export const mortgageValue = (i) => TILES[i].price / 2;
-export const unmortgageCost = (i) => Math.round(TILES[i].price * 0.55);
-export const houseCost = (i) => GROUPS[TILES[i].group].house;
+export const isOwnable = (s, i) => 'price' in boardOf(s).tiles[i];
+export const mortgageValue = (s, i) => boardOf(s).tiles[i].price / 2;
+export const unmortgageCost = (s, i) => Math.round(boardOf(s).tiles[i].price * 0.55);
+export const houseCost = (s, i) => boardOf(s).groups[boardOf(s).tiles[i].group].house;
 
 export function worth(s, id) {
   return tilesOf(s, id).reduce((sum, i) => {
     const t = s.tiles[i];
-    return sum + (t.mort ? mortgageValue(i) : TILES[i].price) + (t.level ? t.level * houseCost(i) : 0);
+    return sum + (t.mort ? mortgageValue(s, i) : boardOf(s).tiles[i].price) + (t.level ? t.level * houseCost(s, i) : 0);
   }, playerOf(s, id).cash);
 }
 
@@ -97,7 +101,7 @@ export const teamWorth = (s, team) => {
 export function liquidity(s, id) {
   return tilesOf(s, id).reduce((sum, i) => {
     const t = s.tiles[i];
-    return sum + (t.mort ? 0 : mortgageValue(i)) + (t.level ? t.level * houseCost(i) / 2 : 0);
+    return sum + (t.mort ? 0 : mortgageValue(s, i)) + (t.level ? t.level * houseCost(s, i) / 2 : 0);
   }, playerOf(s, id).cash);
 }
 
@@ -109,38 +113,38 @@ export function inflation(s) {
 export function rentOf(s, i, dice = 7) {
   const own = s.tiles[i];
   if (!own || own.mort) return 0;
-  const t = TILES[i];
+  const t = boardOf(s).tiles[i];
   let rent;
   if (t.type === 'land') {
     rent = t.rent[own.level];
     if (!own.level && hasGroup(s, own.owner, t.group)) rent *= 2;
   } else {
-    const count = tilesOf(s, own.owner).filter((j) => TILES[j].type === t.type).length;
+    const count = tilesOf(s, own.owner).filter((j) => boardOf(s).tiles[j].type === t.type).length;
     rent = t.type === 'station' ? STATION_RENT[count] : UTILITY_MULT[count] * dice;
   }
   return Math.round(rent * inflation(s) / 10) * 10;
 }
 
 export function canBuild(s, id, i) {
-  const t = TILES[i];
+  const t = boardOf(s).tiles[i];
   const own = s.tiles[i];
   if (t?.type !== 'land' || own?.owner !== id || own.mort || own.level >= 5) return false;
-  if (playerOf(s, id).cash < houseCost(i)) return false;
+  if (playerOf(s, id).cash < houseCost(s, i)) return false;
   if (s.settings.freeBuild) return true;
-  return hasGroup(s, id, t.group) && groupTiles(t.group).every((j) => !s.tiles[j].mort && s.tiles[j].level >= own.level);
+  return hasGroup(s, id, t.group) && groupTiles(s, t.group).every((j) => !s.tiles[j].mort && s.tiles[j].level >= own.level);
 }
 
 export function canSell(s, id, i) {
   const own = s.tiles[i];
   if (own?.owner !== id || !own.level) return false;
-  return s.settings.freeBuild || groupTiles(TILES[i].group).every((j) => levelOf(s, j) <= own.level);
+  return s.settings.freeBuild || groupTiles(s, boardOf(s).tiles[i].group).every((j) => levelOf(s, j) <= own.level);
 }
 
-const bareGroup = (s, i) => TILES[i].type !== 'land'
-  || (s.settings.freeBuild ? !levelOf(s, i) : groupTiles(TILES[i].group).every((j) => !levelOf(s, j)));
+const bareGroup = (s, i) => boardOf(s).tiles[i].type !== 'land'
+  || (s.settings.freeBuild ? !levelOf(s, i) : groupTiles(s, boardOf(s).tiles[i].group).every((j) => !levelOf(s, j)));
 
 export const canMortgage = (s, id, i) => s.tiles[i]?.owner === id && !s.tiles[i].mort && bareGroup(s, i);
-export const canUnmortgage = (s, id, i) => s.tiles[i]?.owner === id && s.tiles[i].mort && playerOf(s, id).cash >= unmortgageCost(i);
+export const canUnmortgage = (s, id, i) => s.tiles[i]?.owner === id && s.tiles[i].mort && playerOf(s, id).cash >= unmortgageCost(s, i);
 export const canTradeTile = (s, id, i) => s.tiles[i]?.owner === id && bareGroup(s, i);
 
 /** 這個道具可以指定哪些目標 */
@@ -149,15 +153,15 @@ export function itemTargets(s, id, item) {
   const lands = Object.keys(s.tiles).map(Number);
   switch (item) {
     case 'remote': return [1, 2, 3, 4, 5, 6];
-    case 'block': return TILES.map((_, i) => i).filter((i) => {
+    case 'block': return allTiles.filter((i) => {
       const d = Math.min((i - p.pos + SIZE) % SIZE, (p.pos - i + SIZE) % SIZE);
       return d >= 1 && d <= 8 && !s.blocks.includes(i);
     });
     case 'turtle': return alive(s).filter((o) => !allies(s, id, o.id)).map((o) => o.id);
     case 'share': return alive(s).filter((o) => o.id !== id).map((o) => o.id);
     case 'wreck': return lands.filter((i) => s.tiles[i].level > 0 && !allies(s, id, s.tiles[i].owner));
-    case 'seize': return lands.filter((i) => !s.tiles[i].level && !allies(s, id, s.tiles[i].owner) && p.cash >= TILES[i].price * 1.5);
-    case 'taxi': return p.jail ? [] : TILES.map((_, i) => i).filter((i) => i !== p.pos);
+    case 'seize': return lands.filter((i) => !s.tiles[i].level && !allies(s, id, s.tiles[i].owner) && p.cash >= boardOf(s).tiles[i].price * 1.5);
+    case 'taxi': return p.jail ? [] : allTiles.filter((i) => i !== p.pos);
     default: return [];
   }
 }
@@ -239,7 +243,7 @@ function fly(s, ev, p, dest, rng) {
 }
 
 function drawCard(s, ev, p, deck, rng) {
-  const cards = CARDS[deck];
+  const cards = boardOf(s).cards[deck];
   let n = Math.floor(rng() * (cards.length - 1));
   if (n >= (s.lastCard[deck] ?? cards.length)) n++;
   s.lastCard[deck] = n;
@@ -252,7 +256,7 @@ function drawCard(s, ev, p, deck, rng) {
   if (fx.jail) return sendToJail(s, ev, p);
   if (fx.station) {
     let i = p.pos;
-    do i = (i + 1) % SIZE; while (TILES[i].type !== 'station');
+    do i = (i + 1) % SIZE; while (boardOf(s).tiles[i].type !== 'station');
     return fly(s, ev, p, i, rng);
   }
   if (fx.cash > 0) gain(s, ev, p.id, fx.cash, 'card');
@@ -272,7 +276,7 @@ function drawCard(s, ev, p, deck, rng) {
 
 function land_(s, ev, p, rng) {
   const i = p.pos;
-  const t = TILES[i];
+  const t = boardOf(s).tiles[i];
   if (t.type === 'chance' || t.type === 'fate') return drawCard(s, ev, p, t.type, rng);
   if (t.type === 'gojail') return sendToJail(s, ev, p);
   if (t.type === 'tax') charge(s, ev, p.id, null, t.amount, 'tax');
@@ -281,7 +285,7 @@ function land_(s, ev, p, rng) {
     s.pot = 0;
     gain(s, ev, p.id, amount, 'pot');
   }
-  if (isOwnable(i)) {
+  if (isOwnable(s, i)) {
     const owner = ownerOf(s, i);
     if (!owner) { s.step = 'buy'; return undefined; }
     if (owner === p.id) {
@@ -305,7 +309,7 @@ function bankrupt(s, ev, id, to) {
   let cash = p.cash;
   for (const i of tilesOf(s, id)) {
     const own = s.tiles[i];
-    if (own.level) cash += own.level * houseCost(i) / 2;
+    if (own.level) cash += own.level * houseCost(s, i) / 2;
     if (to) s.tiles[i] = { owner: to, level: 0, mort: own.mort };
     else delete s.tiles[i];
   }
@@ -453,7 +457,7 @@ const ACTIONS = {
   },
   buy(s, ev, p) {
     need(phase(s) === 'buy', '現在不能買地');
-    const { price } = TILES[p.pos];
+    const { price } = boardOf(s).tiles[p.pos];
     need(p.cash >= price, '現金不夠');
     p.cash -= price;
     s.tiles[p.pos] = { owner: p.id, level: 0, mort: false };
@@ -496,22 +500,22 @@ const ACTIONS = {
   sell(s, ev, p, { tile }) {
     need(manageable(s, p.id) && isTile(tile) && canSell(s, p.id, tile), '這裡不能拆');
     s.tiles[tile].level--;
-    p.cash += houseCost(tile) / 2;
-    ev.push({ t: 'sell', id: p.id, tile, amount: houseCost(tile) / 2 });
+    p.cash += houseCost(s, tile) / 2;
+    ev.push({ t: 'sell', id: p.id, tile, amount: houseCost(s, tile) / 2 });
     recheckUpgrade(s, p);
   },
   mortgage(s, ev, p, { tile }) {
     need(manageable(s, p.id) && isTile(tile) && canMortgage(s, p.id, tile), '這塊地不能抵押');
     s.tiles[tile].mort = true;
-    p.cash += mortgageValue(tile);
-    ev.push({ t: 'mortgage', id: p.id, tile, amount: mortgageValue(tile) });
+    p.cash += mortgageValue(s, tile);
+    ev.push({ t: 'mortgage', id: p.id, tile, amount: mortgageValue(s, tile) });
     recheckUpgrade(s, p);
   },
   unmortgage(s, ev, p, { tile }) {
     need(phase(s) !== 'debt' && manageable(s, p.id) && isTile(tile) && canUnmortgage(s, p.id, tile), '現在不能贖回');
     s.tiles[tile].mort = false;
-    p.cash -= unmortgageCost(tile);
-    ev.push({ t: 'unmortgage', id: p.id, tile, amount: unmortgageCost(tile) });
+    p.cash -= unmortgageCost(s, tile);
+    ev.push({ t: 'unmortgage', id: p.id, tile, amount: unmortgageCost(s, tile) });
     recheckUpgrade(s, p);
   },
   raise(s, ev, p) {
@@ -552,7 +556,7 @@ const ACTIONS = {
     need(!s.usedItem, '每回合只能用一個道具');
     need(typeof item === 'string' && p.items.includes(item) && ITEMS[item].target !== 'auto', '你沒有這個道具');
     need(itemTargets(s, p.id, item).includes(target), '不能用在這裡');
-    need(item !== 'remote' || !p.jail, '塞車時不能用遙控骰子');
+    need(item !== 'remote' || !p.jail, '受困時不能用遙控骰子');
     p.items.splice(p.items.indexOf(item), 1);
     s.usedItem = true;
     ev.push({ t: 'item', id: p.id, item, target });
@@ -568,7 +572,7 @@ const ACTIONS = {
     if (item === 'wreck') s.tiles[target].level--;
     if (item === 'seize') {
       const own = s.tiles[target];
-      pay(s, ev, p.id, own.owner, TILES[target].price * 1.5, 'seize');
+      pay(s, ev, p.id, own.owner, boardOf(s).tiles[target].price * 1.5, 'seize');
       own.owner = p.id;
     }
     if (item === 'taxi') {
@@ -583,9 +587,9 @@ const ACTIONS = {
 };
 
 function build(s, ev, p, tile) {
-  p.cash -= houseCost(tile);
+  p.cash -= houseCost(s, tile);
   s.tiles[tile].level++;
-  ev.push({ t: 'build', id: p.id, tile, level: s.tiles[tile].level, amount: houseCost(tile) });
+  ev.push({ t: 'build', id: p.id, tile, level: s.tiles[tile].level, amount: houseCost(s, tile) });
 }
 
 // 在加蓋階段先賣掉或抵押了腳下的地，就沒有東西可以加蓋了
@@ -596,9 +600,9 @@ function recheckUpgrade(s, p) {
 /** 自動湊錢：先抵押空地，不夠再從便宜的建築開始拆 */
 export function raiseCash(s, ev, p, amount) {
   while (p.cash < amount) {
-    const mine = tilesOf(s, p.id).sort((a, b) => TILES[a].price - TILES[b].price);
+    const mine = tilesOf(s, p.id).sort((a, b) => boardOf(s).tiles[a].price - boardOf(s).tiles[b].price);
     const spare = mine.filter((i) => canMortgage(s, p.id, i));
-    const lone = spare.find((i) => TILES[i].type !== 'land' || !hasGroup(s, p.id, TILES[i].group)) ?? spare[0];
+    const lone = spare.find((i) => boardOf(s).tiles[i].type !== 'land' || !hasGroup(s, p.id, boardOf(s).tiles[i].group)) ?? spare[0];
     const house = mine.find((i) => canSell(s, p.id, i));
     if (lone !== undefined) ACTIONS.mortgage(s, ev, p, { tile: lone });
     else if (house !== undefined) ACTIONS.sell(s, ev, p, { tile: house });

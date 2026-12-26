@@ -1,8 +1,8 @@
 // 電腦玩家：看著目前的 state 回傳一個動作。線上玩家斷線或超時時也由它代打。
 
-import { TILES, JAIL_FEE, SIZE, groupTiles } from './data.js';
+import { JAIL_FEE, SIZE, boardOf } from './data.js';
 import {
-  phase, playerOf, tilesOf, rentOf, canBuild, canUnmortgage, canTradeTile, hasGroup, houseCost, alive, allies,
+  phase, playerOf, tilesOf, rentOf, canBuild, canUnmortgage, canTradeTile, hasGroup, groupTiles, houseCost, alive, allies,
   ownerOf, itemTargets, worth, unmortgageCost, levelOf, BID_STEP,
 } from './engine.js';
 
@@ -19,13 +19,13 @@ function reserve(s, me) {
 
 /** 這塊地對某位玩家值多少錢 */
 function value(s, id, i) {
-  const t = TILES[i];
+  const t = boardOf(s).tiles[i];
   if (t.type === 'utility') return t.price;
   if (t.type === 'station') {
-    const n = tilesOf(s, id).filter((j) => j !== i && TILES[j].type === 'station').length;
+    const n = tilesOf(s, id).filter((j) => j !== i && boardOf(s).tiles[j].type === 'station').length;
     return t.price * (1 + n * 0.25);
   }
-  const others = groupTiles(t.group).filter((j) => j !== i);
+  const others = groupTiles(s, t.group).filter((j) => j !== i);
   const mine = others.filter((j) => ownerOf(s, j) === id).length;
   const rival = others.some((j) => { const o = ownerOf(s, j); return o && o !== id; });
   if (mine === others.length) return t.price * 2.2;
@@ -40,24 +40,24 @@ export function fairTrade(s, id, gets, gives, cash) {
   const other = s.trade.from === id ? s.trade.to : s.trade.from;
   gets.forEach((i) => { after.tiles[i].owner = id; });
   gives.forEach((i) => { after.tiles[i].owner = other; });
-  const mort = (i) => (s.tiles[i].mort ? TILES[i].price * 0.55 : 0);
+  const mort = (i) => (s.tiles[i].mort ? boardOf(s).tiles[i].price * 0.55 : 0);
   const plus = gets.reduce((n, i) => n + value(after, id, i) - mort(i), 0);
   const minus = gives.reduce((n, i) => n + value(s, id, i) - mort(i), 0);
-  const threat = gives.some((i) => TILES[i].group && hasGroup(after, other, TILES[i].group)) && !allies(s, id, other) ? 1.6 : 1;
+  const threat = gives.some((i) => boardOf(s).tiles[i].group && hasGroup(after, other, boardOf(s).tiles[i].group)) && !allies(s, id, other) ? 1.6 : 1;
   return plus + cash >= minus * threat * 1.05;
 }
 
 function proposeTrade(s, me) {
   if (s.trades >= 1) return null;
-  for (const group of new Set(tilesOf(s, me.id).map((i) => TILES[i].group).filter(Boolean))) {
-    const missing = groupTiles(group).filter((i) => ownerOf(s, i) !== me.id);
+  for (const group of new Set(tilesOf(s, me.id).map((i) => boardOf(s).tiles[i].group).filter(Boolean))) {
+    const missing = groupTiles(s, group).filter((i) => ownerOf(s, i) !== me.id);
     if (missing.length !== 1) continue;
     const [i] = missing;
     const to = ownerOf(s, i);
     if (!to || !canTradeTile(s, to, i)) continue;
-    const swap = tilesOf(s, me.id).find((j) => TILES[j].group && TILES[j].group !== group && canTradeTile(s, me.id, j)
-      && groupTiles(TILES[j].group).filter((k) => ownerOf(s, k) === to).length === 1);
-    const cash = Math.round(TILES[i].price * (swap === undefined ? 2 : 0.8) / 100) * 100;
+    const swap = tilesOf(s, me.id).find((j) => boardOf(s).tiles[j].group && boardOf(s).tiles[j].group !== group && canTradeTile(s, me.id, j)
+      && groupTiles(s, boardOf(s).tiles[j].group).filter((k) => ownerOf(s, k) === to).length === 1);
+    const cash = Math.round(boardOf(s).tiles[i].price * (swap === undefined ? 2 : 0.8) / 100) * 100;
     if (me.cash - cash < reserve(s, me)) continue;
     return { type: 'trade', to, give: swap === undefined ? [] : [swap], get: [i], cash };
   }
@@ -72,14 +72,14 @@ function pickItem(s, me, rng) {
     const targets = itemTargets(s, me.id, item);
     if (!targets.length) continue;
     const use = (target) => ({ type: 'item', item, target });
-    const freeLand = (i) => TILES[i].price && !ownerOf(s, i) && me.cash > TILES[i].price + 800;
+    const freeLand = (i) => boardOf(s).tiles[i].price && !ownerOf(s, i) && me.cash > boardOf(s).tiles[i].price + 800;
     if (item === 'share') {
       const rich = rivals.filter((o) => o.cash > me.cash * 1.6 + 1000).sort((a, b) => b.cash - a.cash)[0];
       if (rich) return use(rich.id);
     } else if (item === 'turtle' && rng() < 0.4) return use(top.id);
-    else if (item === 'wreck') return use(targets.sort((a, b) => levelOf(s, b) - levelOf(s, a) || TILES[b].price - TILES[a].price)[0]);
+    else if (item === 'wreck') return use(targets.sort((a, b) => levelOf(s, b) - levelOf(s, a) || boardOf(s).tiles[b].price - boardOf(s).tiles[a].price)[0]);
     else if (item === 'seize') {
-      const good = targets.filter((i) => value(s, me.id, i) >= TILES[i].price * 1.3 && me.cash - TILES[i].price * 1.5 > 1000);
+      const good = targets.filter((i) => value(s, me.id, i) >= boardOf(s).tiles[i].price * 1.3 && me.cash - boardOf(s).tiles[i].price * 1.5 > 1000);
       if (good.length) return use(good[0]);
     } else if (item === 'remote') {
       const n = targets.find((k) => freeLand((me.pos + k) % SIZE));
@@ -99,11 +99,11 @@ function manage(s, me) {
   const keep = reserve(s, me);
   const mine = tilesOf(s, me.id);
   if (!s.settings.freeBuild) {
-    const site = mine.filter((i) => canBuild(s, me.id, i) && me.cash - houseCost(i) >= keep)
-      .sort((a, b) => TILES[b].price - TILES[a].price)[0];
+    const site = mine.filter((i) => canBuild(s, me.id, i) && me.cash - houseCost(s, i) >= keep)
+      .sort((a, b) => boardOf(s).tiles[b].price - boardOf(s).tiles[a].price)[0];
     if (site !== undefined) return { type: 'build', tile: site };
   }
-  const back = mine.find((i) => canUnmortgage(s, me.id, i) && me.cash - unmortgageCost(i) >= keep * 1.5);
+  const back = mine.find((i) => canUnmortgage(s, me.id, i) && me.cash - unmortgageCost(s, i) >= keep * 1.5);
   return back === undefined ? null : { type: 'unmortgage', tile: back };
 }
 
@@ -120,16 +120,16 @@ export function decide(s, id, rng = Math.random) {
       return pickItem(s, me, rng) ?? manage(s, me) ?? { type: 'roll' };
     }
     case 'buy': {
-      const { price } = TILES[me.pos];
+      const { price } = boardOf(s).tiles[me.pos];
       const want = value(s, id, me.pos) >= price * 1.3 ? 200 : Math.min(reserve(s, me), 1500) * 0.7;
       return { type: me.cash - price >= want ? 'buy' : 'skip' };
     }
     case 'upgrade':
-      return { type: me.cash - houseCost(me.pos) >= reserve(s, me) * 0.6 ? 'upgrade' : 'skip' };
+      return { type: me.cash - houseCost(s, me.pos) >= reserve(s, me) * 0.6 ? 'upgrade' : 'skip' };
     case 'auction': {
       const { tile, bid } = s.auction;
       const limit = Math.min(value(s, id, tile) * 0.95, me.cash - 400);
-      const step = Math.max(BID_STEP, Math.round(TILES[tile].price * 0.1 / 100) * 100);
+      const step = Math.max(BID_STEP, Math.round(boardOf(s).tiles[tile].price * 0.1 / 100) * 100);
       const next = bid + step <= limit ? bid + step : bid + BID_STEP;
       return next <= limit ? { type: 'bid', amount: next } : { type: 'pass' };
     }

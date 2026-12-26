@@ -1,7 +1,7 @@
 // 房間：只在房主（或單機）那一端執行，是唯一的裁判。
 // 所有人（包含房主自己）都透過 handle(cid, msg) 送出請求，這裡驗證後再把結果廣播出去。
 
-import { MODES, TOKENS, COLORS, MAX_PLAYERS } from './data.js';
+import { MODES, MAPS, DEFAULT_MAP, TOKENS, COLORS, MAX_PLAYERS } from './data.js';
 import { newGame, act, actor, RuleError } from './engine.js';
 import { decide } from './bot.js';
 import { eventsMs } from './timing.js';
@@ -21,6 +21,7 @@ export function cleanSettings(raw, base) {
   if (type === 'wealth') win.value = clampInt(r.win?.value, 15000, 200000, 25000);
   const flag = (k) => (typeof r[k] === 'boolean' ? r[k] : base[k]);
   return {
+    map: Object.hasOwn(MAPS, r.map) ? r.map : base.map ?? DEFAULT_MAP,
     win,
     startCash: clampInt(r.startCash, 5000, 50000, base.startCash),
     items: flag('items'),
@@ -39,7 +40,7 @@ export class Room {
     this.seats = [];
     this.nextSeat = 1;
     this.mode = 'classic';
-    this.settings = structuredClone(MODES.classic.settings);
+    this.settings = cleanSettings({}, MODES.classic.settings);
     this.game = null;
     this.seq = 0;
     this.chat = [];
@@ -272,7 +273,7 @@ const HANDLERS = {
     need(cid === this.host && !this.game, '只有房主能改規則');
     need(Object.hasOwn(MODES, mode), '沒有這個玩法');
     this.mode = mode;
-    this.settings = cleanSettings(settings, MODES[mode].settings);
+    this.settings = cleanSettings({ map: this.settings.map, ...settings }, MODES[mode].settings);
     this.pushRoom();
   },
 

@@ -1,30 +1,31 @@
 // 把事件翻成一句人話，給旅途紀錄使用。回傳 null 表示不用記。
 
-import { TILES, CARDS, ITEMS, LEVEL_NAMES } from './data.js';
+import { ITEMS } from './data.js';
 import { money } from './dom.js';
 
-const tiles = (list) => list.map((i) => TILES[i].name).join('、');
-
-export function describe(e, name) {
-  const at = e.tile !== undefined ? TILES[e.tile].name : '';
+/** board 是 boardOf(state) 拿到的地圖 */
+export function describe(e, name, board) {
+  const { words } = board;
+  const tiles = (list) => list.map((i) => board.tiles[i].name).join('、');
+  const at = e.tile !== undefined ? board.tiles[e.tile].name : '';
   switch (e.t) {
-    case 'start': return '列車出發，環島開始！';
+    case 'start': return words.depart;
     case 'round': return `第 ${e.round} 圈`;
     case 'dice': return `${name(e.id)} 走 ${e.dice.reduce((a, b) => a + b, 0)} 步${e.dice.length === 2 && e.dice[0] === e.dice[1] ? '，同點！' : ''}`;
     case 'pay': {
-      const why = { rent: '過路費', tax: '稅金', jail: '脫困費', card: '', seize: '徵收費' }[e.why] ?? '';
+      const why = { rent: '過路費', tax: '稅金', jail: words.fee, card: '', seize: '徵收費' }[e.why] ?? '';
       return `${name(e.from)} 付${why} ${money(e.amount)} 給${e.to ? ` ${name(e.to)}` : '公庫'}`;
     }
-    case 'gain': return e.why === 'salary' ? `${name(e.id)} 經過臺北車站，領 ${money(e.amount)}` : e.why === 'pot' ? `${name(e.id)} 泡湯撿到公庫 ${money(e.amount)}` : null;
-    case 'card': return `${name(e.id)}：${CARDS[e.deck][e.n].text}`;
+    case 'gain': return e.why === 'salary' ? `${name(e.id)} 經過${board.tiles[0].name}，領 ${money(e.amount)}` : e.why === 'pot' ? `${name(e.id)} ${words.pot} ${money(e.amount)}` : null;
+    case 'card': return `${name(e.id)}：${board.cards[e.deck][e.n].text}`;
     case 'buy': return `${name(e.id)} 買下${at}`;
-    case 'build': return `${name(e.id)} 在${at}蓋了${LEVEL_NAMES[e.level]}`;
+    case 'build': return `${name(e.id)} 在${at}蓋了${board.levels[e.level]}`;
     case 'sell': return `${name(e.id)} 拆掉${at}一級建築，拿回 ${money(e.amount)}`;
     case 'mortgage': return `${name(e.id)} 抵押${at}，借到 ${money(e.amount)}`;
     case 'unmortgage': return `${name(e.id)} 贖回${at}`;
-    case 'jail': return `${name(e.id)} 塞在國道上`;
+    case 'jail': return `${name(e.id)} ${words.jailed}`;
     case 'speeding': return `${name(e.id)} 連續三次同點，開太快了`;
-    case 'freed': return `${name(e.id)} 脫離車陣`;
+    case 'freed': return `${name(e.id)} ${words.freed}`;
     case 'auction': return `${at}開始拍賣`;
     case 'bid': return `${name(e.id)} 喊價 ${money(e.amount)}`;
     case 'sold': return e.id ? `${name(e.id)} 以 ${money(e.amount)} 標到${at}` : `${at}沒有人要`;
@@ -33,7 +34,7 @@ export function describe(e, name) {
     case 'nodeal': return `${name(e.to)} 拒絕了交易`;
     case 'item': {
       const { target } = ITEMS[e.item];
-      const on = target === 'player' ? `，對象是 ${name(e.target)}` : target === 'tile' ? `，地點在${TILES[e.target].name}` : '';
+      const on = target === 'player' ? `，對象是 ${name(e.target)}` : target === 'tile' ? `，地點在${board.tiles[e.target].name}` : '';
       return `${name(e.id)} 使用${ITEMS[e.item].name}${on}`;
     }
     case 'getitem': return `${name(e.id)} 拿到${ITEMS[e.item].name}`;
