@@ -4,7 +4,6 @@
 import { PEER_OPTIONS, ROOM_PREFIX, PROTOCOL } from './config.js';
 import { Room } from './room.js';
 
-const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const PING_MS = 4000;
 const DEAD_MS = 14000;
 
@@ -12,8 +11,11 @@ const random = (n) => crypto.getRandomValues(new Uint8Array(n));
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const digest = async (text) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))).slice(0, 20);
 
-export const newCode = () => [...random(5)].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
-export const cleanCode = (v) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+/** 房號是 4 位數字，第一位不會是 0 */
+export const newCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 9000 + 1000);
+export const cleanCode = (v) => String(v ?? '').replace(/\D/g, '').slice(0, 4);
+/** 邀請連結裡的房號，格式不對就當作沒有 */
+export const invitedCode = (hash) => /^#(\d{4})$/.exec(hash)?.[1] ?? '';
 
 const store = {
   get(area, key) { try { return JSON.parse(area.getItem(key)); } catch { return null; } },
@@ -79,7 +81,7 @@ export class Session extends EventTarget {
     this.cid = await digest(this.secret);
     this.setStatus('connecting');
     try {
-      if (kind === 'host') await this.openHost();
+      if (kind === 'host') await (code ? this.openHost() : this.openNewRoom());
       else await this.openGuest();
     } catch (e) {
       this.close();
@@ -132,6 +134,17 @@ export class Session extends EventTarget {
   }
 
   /* ---------- 房主 ---------- */
+
+  /** 開新房間：四位數的房號可能剛好有人在用，換一個再試 */
+  async openNewRoom() {
+    for (let tries = 0; ; tries++) {
+      store.del(localStorage, `tycoon.room.${this.code}`); // 以前玩過同號的房間，不要接著那一局
+      try { await this.openHost(); return; } catch (e) {
+        if (e.type !== 'unavailable-id' || tries >= 9) throw e;
+        this.code = newCode();
+      }
+    }
+  }
 
   async openHost(data) {
     try {

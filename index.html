@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="version" content="9ea452f765">
+  <meta name="version" content="89b8d58502">
   <script>
     // 快取裡的首頁不是最新版時，換成新的再重新載入一次。只在首頁畫面做，不會打斷進行中的遊戲。
     async function checkVersion() {
@@ -20,7 +20,7 @@
     addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
     addEventListener('pageshow', (e) => { if (e.persisted) checkVersion(); });
   </script>
-  <script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=9ea452f765","./js/bot.js":"./js/bot.js?v=9ea452f765","./js/config.js":"./js/config.js?v=9ea452f765","./js/data.js":"./js/data.js?v=9ea452f765","./js/dom.js":"./js/dom.js?v=9ea452f765","./js/engine.js":"./js/engine.js?v=9ea452f765","./js/gate.js":"./js/gate.js?v=9ea452f765","./js/log.js":"./js/log.js?v=9ea452f765","./js/main.js":"./js/main.js?v=9ea452f765","./js/maps.js":"./js/maps.js?v=9ea452f765","./js/room.js":"./js/room.js?v=9ea452f765","./js/scene.js":"./js/scene.js?v=9ea452f765","./js/session.js":"./js/session.js?v=9ea452f765","./js/timing.js":"./js/timing.js?v=9ea452f765","./js/voice.js":"./js/voice.js?v=9ea452f765","./js/world/board.js":"./js/world/board.js?v=9ea452f765","./js/world/fx.js":"./js/world/fx.js?v=9ea452f765","./js/world/land.js":"./js/world/land.js?v=9ea452f765","./js/world/parts.js":"./js/world/parts.js?v=9ea452f765","./js/world/shaders.js":"./js/world/shaders.js?v=9ea452f765","./js/world/themes.js":"./js/world/themes.js?v=9ea452f765","./js/world/tokens.js":"./js/world/tokens.js?v=9ea452f765","./vendor/three.bundle.min.js":"./vendor/three.bundle.min.js?v=9ea452f765"}}</script>
+  <script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=89b8d58502","./js/bot.js":"./js/bot.js?v=89b8d58502","./js/config.js":"./js/config.js?v=89b8d58502","./js/data.js":"./js/data.js?v=89b8d58502","./js/dom.js":"./js/dom.js?v=89b8d58502","./js/engine.js":"./js/engine.js?v=89b8d58502","./js/gate.js":"./js/gate.js?v=89b8d58502","./js/log.js":"./js/log.js?v=89b8d58502","./js/main.js":"./js/main.js?v=89b8d58502","./js/maps.js":"./js/maps.js?v=89b8d58502","./js/room.js":"./js/room.js?v=89b8d58502","./js/scene.js":"./js/scene.js?v=89b8d58502","./js/session.js":"./js/session.js?v=89b8d58502","./js/timing.js":"./js/timing.js?v=89b8d58502","./js/voice.js":"./js/voice.js?v=89b8d58502","./js/world/board.js":"./js/world/board.js?v=89b8d58502","./js/world/fx.js":"./js/world/fx.js?v=89b8d58502","./js/world/land.js":"./js/world/land.js?v=89b8d58502","./js/world/parts.js":"./js/world/parts.js?v=89b8d58502","./js/world/shaders.js":"./js/world/shaders.js?v=89b8d58502","./js/world/themes.js":"./js/world/themes.js?v=89b8d58502","./js/world/tokens.js":"./js/world/tokens.js?v=89b8d58502","./vendor/three.bundle.min.js":"./vendor/three.bundle.min.js?v=89b8d58502"}}</script>
   <title>環島大亨</title>
   <meta name="description" content="買地蓋樓的 3D 大富翁，有台灣、夜市、世界、太空四張地圖。開房間傳網址給朋友，邊玩邊語音聊天，也能同機輪流或和電腦對戰。">
   <meta name="theme-color" content="#0f5560">
@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=9ea452f765">
+  <link rel="stylesheet" href="css/style.css?v=89b8d58502">
 </head>
 <body data-screen="loading">
   <div id="stage"><canvas id="board" aria-label="棋盤"></canvas></div>
@@ -54,7 +54,7 @@
   <div id="lost" hidden></div>
   <dialog id="dialog"></dialog>
   <noscript>這個遊戲需要開啟 JavaScript。</noscript>
-  <script src="vendor/peerjs.min.js?v=9ea452f765"></script>
-  <script type="module" src="js/main.js?v=9ea452f765"></script>
+  <script src="vendor/peerjs.min.js?v=89b8d58502"></script>
+  <script type="module" src="js/main.js?v=89b8d58502"></script>
 </body>
 </html>

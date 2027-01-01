@@ -5,7 +5,7 @@ import {
   actor, phase, playerOf, worth, tilesOf, rentOf, houseCost, mortgageValue, unmortgageCost, canBuild, canSell, canMortgage,
   canUnmortgage, canTradeTile, isOwnable, itemTargets, ranking, inflation, BID_STEP,
 } from './engine.js';
-import { Session, lastSession, cleanCode } from './session.js';
+import { Session, lastSession, cleanCode, invitedCode } from './session.js';
 import { Voice } from './voice.js';
 import { BoardScene, tokenPictures } from './scene.js';
 import { eventMs } from './timing.js';
@@ -97,18 +97,18 @@ function renderHome() {
   screen('home');
   scene?.sync(null, homeMap);
   requestAnimationFrame(layout);
-  const invited = cleanCode(location.hash.slice(1));
+  const invited = invitedCode(location.hash);
   const last = lastSession();
   const name = h('input', { type: 'text', id: 'name', maxlength: 10, value: savedName(), placeholder: '例如：阿明', 'data-key': 'name' });
-  const code = h('input', { type: 'text', id: 'code', maxlength: 5, value: invited, placeholder: '房號', class: 'code', 'aria-label': '房號', autocapitalize: 'characters', autocomplete: 'off' });
-  code.addEventListener('input', () => { code.value = cleanCode(code.value); });
+  const code = h('input', { type: 'text', id: 'code', inputmode: 'numeric', maxlength: 4, value: invited, placeholder: '4 位數房號', class: 'code', 'aria-label': '4 位數房號', autocomplete: 'off' });
+  code.addEventListener('input', () => { code.value = cleanCode(code.value); if (code.value.length === 4) join(); });
   const go = (kind, opt = {}) => {
     const n = name.value.trim() || '旅客';
     try { localStorage.setItem('tycoon.name', name.value.trim()); } catch { /* 不存也沒關係 */ }
     begin(kind, { name: n, ...opt });
   };
   const join = () => {
-    if (code.value.length !== 5) { toast('房號是 5 個英文或數字', true); code.focus(); return; }
+    if (code.value.length !== 4) { toast('房號是 4 位數字', true); code.focus(); return; }
     go('guest', { code: code.value });
   };
   fill($('home'),
@@ -898,7 +898,7 @@ function boot() {
   renderBar();
   speakingLoop();
   const last = lastSession();
-  const invited = cleanCode(location.hash.slice(1));
+  const invited = invitedCode(location.hash);
   if (last?.sameTab && (!invited || invited === last.code)) resume(last);
 }
 addEventListener('hashchange', () => { if (!session) renderHome(); });
